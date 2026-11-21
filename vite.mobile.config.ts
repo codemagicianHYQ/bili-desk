@@ -39,6 +39,11 @@ export default defineConfig({
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/bili-passport/, ""),
       },
+      "/bili-live": {
+        target: "https://api.live.bilibili.com",
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/bili-live/, ""),
+      },
     },
   },
   build: {

@@ -1,18 +1,18 @@
 :root {
-  --background: 240 6% 8%;
-  --foreground: 0 0% 96%;
-  --card: 240 5% 13%;
-  --card-foreground: 0 0% 96%;
+  --background: 230 16% 7%;
+  --foreground: 210 20% 96%;
+  --card: 230 14% 12%;
+  --card-foreground: 210 20% 96%;
   --primary: 196 100% 47%;
   --primary-foreground: 0 0% 100%;
-  --secondary: 240 4% 18%;
-  --secondary-foreground: 0 0% 92%;
-  --muted: 240 4% 18%;
-  --muted-foreground: 240 5% 68%;
+  --secondary: 230 12% 16%;
+  --secondary-foreground: 210 16% 90%;
+  --muted: 230 12% 16%;
+  --muted-foreground: 220 10% 62%;
   --accent: 196 100% 47%;
   --accent-foreground: 0 0% 100%;
-  --border: 240 4% 20%;
-  --input: 240 4% 20%;
+  --border: 230 10% 18%;
+  --input: 230 10% 18%;
   --ring: 196 100% 47%;
 }
 
@@ -20,11 +20,25 @@ html,
 body,
 #root {
   height: 100%;
-  background: hsl(var(--background));
+  background:
+    radial-gradient(circle at top, rgba(0, 174, 236, 0.08), transparent 34%),
+    hsl(var(--background));
   color: hsl(var(--foreground));
 }
 
 body {
   margin: 0;
   overflow: hidden;
+  -webkit-tap-highlight-color: transparent;
+  font-family:
+    "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+}
+
+img {
+  max-width: 100%;
+}
+
+button,
+input {
+  font: inherit;
 }

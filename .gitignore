@@ -4,3 +4,7 @@ out
 release
 *.log
 .DS_Store
+src/**/*.js
+src/**/*.d.ts
+!src/**/*.cjs
+!scripts/**/*.mjs
