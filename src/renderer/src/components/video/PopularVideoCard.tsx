@@ -7,7 +7,7 @@ import {
   useCoverChargeBadge,
 } from "@/components/video/charge-badge";
 import { WatchLaterButton } from "@/components/video/WatchLaterButton";
-import { cn, formatCount, formatDuration } from "@/lib/utils";
+import { cn, formatCount, formatDuration, formatPubdate } from "@/lib/utils";
 
 interface PopularVideoCardProps {
   video: PopularVideoItem;
@@ -69,11 +69,17 @@ export function PopularVideoCard({ video, showRank }: PopularVideoCardProps) {
             {video.rcmdReason}
           </span>
         ) : null}
-        <div className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">
-          <span className="rounded border border-border px-1 py-px text-[10px] leading-none">
+        <div className="mt-2 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+          <span className="shrink-0 rounded border border-border px-1 py-px text-[10px] leading-none">
             UP
           </span>
           <span className="truncate">{video.owner.name}</span>
+          {video.pubdate > 0 ? (
+            <>
+              <span className="shrink-0 text-muted-foreground/50">·</span>
+              <span className="shrink-0">{formatPubdate(video.pubdate)}</span>
+            </>
+          ) : null}
         </div>
         <div className="mt-auto flex items-center gap-4 pt-2 text-xs text-muted-foreground">
           <span className="inline-flex items-center gap-1">
