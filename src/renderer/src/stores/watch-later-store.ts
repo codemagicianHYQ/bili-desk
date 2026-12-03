@@ -76,11 +76,11 @@ export const useWatchLaterStore = create<WatchLaterState>((set, get) => ({
         window.biliDesk.bili.getLocalToViewList(),
       ]);
 
-      const localState = setFromLocal(local.videos ?? []);
+      let localVideos = local.videos ?? [];
 
       if (!official.ok) {
         set({
-          ...localState,
+          ...setFromLocal(localVideos),
           error:
             official.err instanceof Error
               ? official.err.message
@@ -90,10 +90,27 @@ export const useWatchLaterStore = create<WatchLaterState>((set, get) => ({
         return;
       }
 
+      const officialVideos = official.result.videos;
+      const officialBvids = new Set(officialVideos.map((video) => video.bvid));
+      // 官方已有的稿件从本地溢出里清掉，避免两边各一份
+      const dupes = localVideos
+        .filter((item) => officialBvids.has(item.bvid))
+        .map((item) => item.bvid);
+      if (dupes.length > 0) {
+        try {
+          await window.biliDesk.bili.removeManyFromLocalToView(dupes);
+        } catch {
+          // 清本地失败不挡主流程
+        }
+        localVideos = localVideos.filter(
+          (item) => !officialBvids.has(item.bvid),
+        );
+      }
+
       set({
-        ...localState,
-        videos: official.result.videos,
-        bvids: new Set(official.result.videos.map((video) => video.bvid)),
+        ...setFromLocal(localVideos),
+        videos: officialVideos,
+        bvids: officialBvids,
         count: official.result.count,
         error: "",
         ready: true,
@@ -214,32 +231,44 @@ export const useWatchLaterStore = create<WatchLaterState>((set, get) => ({
     );
 
     for (const item of official) {
-      await window.biliDesk.bili.removeFromToView(item.aid);
-    }
-    if (local.length > 0) {
-      await window.biliDesk.bili.removeManyFromLocalToView(
-        local.map((item) => item.bvid),
-      );
+      try {
+        await window.biliDesk.bili.removeFromToView(item.aid);
+        // 每删成功一条就从 UI 拿掉，避免中途失败导致服务端已删、本地还在
+        set((state) => {
+          if (!state.bvids.has(item.bvid)) return state;
+          const bvids = new Set(state.bvids);
+          bvids.delete(item.bvid);
+          return {
+            bvids,
+            videos: state.videos.filter((video) => video.bvid !== item.bvid),
+            count: bvids.size,
+          };
+        });
+      } catch {
+        // 继续删后面的
+      }
     }
 
-    set((state) => {
-      const removeOfficial = new Set(official.map((item) => item.bvid));
-      const removeLocal = new Set(local.map((item) => item.bvid));
-      const bvids = new Set(state.bvids);
-      const localBvids = new Set(state.localBvids);
-      for (const bvid of removeOfficial) bvids.delete(bvid);
-      for (const bvid of removeLocal) localBvids.delete(bvid);
-      return {
-        bvids,
-        videos: state.videos.filter((item) => !removeOfficial.has(item.bvid)),
-        count: bvids.size,
-        localBvids,
-        localVideos: state.localVideos.filter(
-          (item) => !removeLocal.has(item.bvid),
-        ),
-        localCount: localBvids.size,
-      };
-    });
+    const localBvids = local.map((item) => item.bvid);
+    if (localBvids.length > 0) {
+      try {
+        await window.biliDesk.bili.removeManyFromLocalToView(localBvids);
+        set((state) => {
+          const drop = new Set(localBvids);
+          const nextLocal = new Set(state.localBvids);
+          for (const bvid of drop) nextLocal.delete(bvid);
+          return {
+            localBvids: nextLocal,
+            localVideos: state.localVideos.filter(
+              (item) => !drop.has(item.bvid),
+            ),
+            localCount: nextLocal.size,
+          };
+        });
+      } catch {
+        // ignore
+      }
+    }
   },
 
   toggle: async (aid, bvid, video) => {

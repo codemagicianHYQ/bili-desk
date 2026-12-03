@@ -275,7 +275,7 @@ export async function classifyCollections(
     report(items.length, items.length, message);
     return { items, groups, message };
   }
-  for (const item of targets) delete groups[collectionGroupKey(item)];
+  // 不要先清空再写：中断时未处理的合集会保留旧分组，只覆盖已判定的
 
   const samples: SampleCache = { ...appStore.get("collectionSamples") };
   const now = Date.now();
@@ -292,7 +292,11 @@ export async function classifyCollections(
   for (let index = 0; index < targets.length; index++) {
     const item = targets[index];
     const key = collectionGroupKey(item);
-    report(done, total, `分析 ${index + 1}/${total}：${item.title}`);
+    report(
+      Math.max(done, index),
+      total,
+      `分析 ${index + 1}/${total}：${item.title}`,
+    );
 
     let sample = samples[key];
     if (!sample || now - sample.at > SAMPLE_TTL_MS) {
@@ -318,9 +322,14 @@ export async function classifyCollections(
 
     let match = scoreEvidence(buildEvidence(item, sample));
     if (!isConfident(match, CONFIDENT_SCORE) && sample && sample.bvids.length) {
-      if (!sample.tags) {
+      // undefined = 未抓；[] = 已抓但空，避免限流空结果锁死 7 天
+      if (sample.tags === undefined) {
         report(done, total, `看视频标签 ${index + 1}/${total}：${item.title}`);
-        sample.tags = await fetchTags(sample.bvids);
+        try {
+          sample.tags = await fetchTags(sample.bvids);
+        } catch {
+          sample.tags = undefined;
+        }
       }
       match = scoreEvidence(buildEvidence(item, sample));
       if (isConfident(match, MIN_SCORE)) tagCount++;
@@ -360,9 +369,10 @@ export async function classifyCollections(
           samples,
         );
         for (const item of batch) {
-          const group = matched.get(collectionGroupKey(item));
+          const key = collectionGroupKey(item);
+          const group = matched.get(key);
           if (group) {
-            groups[collectionGroupKey(item)] = group;
+            groups[key] = group;
             aiCount++;
             done++;
           } else leftover.push(item);
@@ -376,16 +386,18 @@ export async function classifyCollections(
     }
   }
 
-  // 没 AI 时：有一点倾向就先归过去，比堆在未分组强；完全没线索的才留下
+  // 有一点倾向就先归过去；整轮跑完仍无线索，才清掉旧自动分组（AI 中途失败则保留）
   let weakCount = 0;
+  const clearStale = mode === "all" && !aiError;
   for (const item of leftover) {
-    const match = scoreEvidence(
-      buildEvidence(item, samples[collectionGroupKey(item)]),
-    );
+    const key = collectionGroupKey(item);
+    const match = scoreEvidence(buildEvidence(item, samples[key]));
     if (match && match.score >= 3 && match.score > match.runnerUp) {
-      groups[collectionGroupKey(item)] = toGroup(match);
+      groups[key] = toGroup(match);
       weakCount++;
       done++;
+    } else if (clearStale) {
+      delete groups[key];
     }
   }
   appStore.set("collectionGroups", groups);

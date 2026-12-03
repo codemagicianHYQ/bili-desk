@@ -95,8 +95,10 @@ function matchTimeFilter(
   at: number,
   filter: UpActivityTimeFilter,
   now: number,
+  hasError = false,
 ): boolean {
-  if (filter === "never") return at <= 0;
+  // 拉取失败时不要进「暂无稿件」，否则风控会刷出一堆假「从不更新」
+  if (filter === "never") return at <= 0 && !hasError;
   if (at <= 0) return false;
 
   const ageDays = (now - at) / DAY_SEC;
@@ -216,7 +218,9 @@ export function UpActivityPage() {
         item,
         at: effectiveAt(item, sources),
       }))
-      .filter(({ at }) => matchTimeFilter(at, timeFilter, now));
+      .filter(({ item, at }) =>
+        matchTimeFilter(at, timeFilter, now, Boolean(item.error)),
+      );
     list.sort((a, b) => b.at - a.at);
     return list;
   }, [archive.items, sources, timeFilter, now]);

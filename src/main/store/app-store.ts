@@ -174,10 +174,27 @@ function scheduleFlush(): void {
   flushTimer = setTimeout(flushAppStore, FLUSH_DELAY_MS);
 }
 
+/** 杀进程也丢不起的数据：写完立刻落盘，不走 3 秒延迟 */
+const CRITICAL_FLUSH_KEYS = new Set([
+  "localToView",
+  "collectionGroups",
+  "invalidVideos",
+  "abnormalFollowings",
+  "upActivityCache",
+  "cookies",
+  "accessToken",
+  "refreshToken",
+  "tokenExpiresAt",
+  "favClassifyRun",
+  "organizeSkipAids",
+]);
+
 interface CachedAppStore {
   get<K extends keyof StoreSchema>(key: K): StoreSchema[K];
   set<K extends keyof StoreSchema>(key: K, value: StoreSchema[K]): void;
   set(key: string, value: unknown): void;
+  /** 立刻落盘；关键路径可显式调用，未列入 CRITICAL 的 key 也可用 */
+  setImmediate(key: string, value: unknown): void;
 }
 
 export const appStore: CachedAppStore = {
@@ -186,7 +203,17 @@ export const appStore: CachedAppStore = {
   },
   set(key: string, value: unknown) {
     memory[key] = cloneValue(value);
+    if (CRITICAL_FLUSH_KEYS.has(key)) {
+      dirty = true;
+      flushAppStore();
+      return;
+    }
     scheduleFlush();
+  },
+  setImmediate(key: string, value: unknown) {
+    memory[key] = cloneValue(value);
+    dirty = true;
+    flushAppStore();
   },
 };
 

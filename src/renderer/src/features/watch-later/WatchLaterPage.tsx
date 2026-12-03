@@ -14,7 +14,14 @@ import { VideoCard } from "@/components/video/VideoCard";
 import { Button } from "@/components/ui/button";
 import { PaginationBar } from "@/components/ui/pagination-bar";
 import { cn, formatDuration } from "@/lib/utils";
-import { Check, Clock, FolderTree, Loader2, Trash2 } from "lucide-react";
+import {
+  Check,
+  Clock,
+  FolderTree,
+  Loader2,
+  RefreshCw,
+  Trash2,
+} from "lucide-react";
 
 const PAGE_SIZE = 30;
 const CLASSIFY_CHUNK = 200;
@@ -133,6 +140,8 @@ export function WatchLaterPage() {
   const error = useWatchLaterStore((state) => state.error);
   const fetch = useWatchLaterStore((state) => state.fetch);
   const ensureLoaded = useWatchLaterStore((state) => state.ensureLoaded);
+  const refresh = useWatchLaterStore((state) => state.refresh);
+  const refreshing = useWatchLaterStore((state) => state.refreshing);
   const remove = useWatchLaterStore((state) => state.remove);
   const removeMany = useWatchLaterStore((state) => state.removeMany);
   const clearOfficial = useWatchLaterStore((state) => state.clearOfficial);
@@ -177,6 +186,7 @@ export function WatchLaterPage() {
   );
 
   useEffect(() => {
+    if (!showCategories) return;
     const pending = [...officialVideos, ...localVideos].filter(
       (item) => !requestedRef.current.has(item.bvid),
     );
@@ -188,6 +198,7 @@ export function WatchLaterPage() {
       for (let start = 0; start < pending.length; start += CLASSIFY_CHUNK) {
         const chunk = pending.slice(start, start + CLASSIFY_CHUNK);
         let result: Record<string, CategoryPath> = {};
+        let failed = false;
         try {
           result = await window.biliDesk.bili.classifyTitles(
             chunk.map((item) => ({
@@ -197,9 +208,15 @@ export function WatchLaterPage() {
             })),
           );
         } catch {
+          failed = true;
           result = {};
         }
         if (cancelled) return;
+        if (failed) {
+          // 失败不固化成「其他」，允许本会话重试
+          for (const item of chunk) requestedRef.current.delete(item.bvid);
+          continue;
+        }
         setCategoryPaths((prev) => {
           const next = new Map(prev);
           for (const item of chunk) {
@@ -219,7 +236,7 @@ export function WatchLaterPage() {
       }
       setClassifying(false);
     };
-  }, [officialVideos, localVideos]);
+  }, [officialVideos, localVideos, showCategories]);
 
   const totalPages = Math.max(1, Math.ceil(videos.length / PAGE_SIZE));
   const pageVideos = useMemo(() => {
@@ -354,8 +371,26 @@ export function WatchLaterPage() {
                 ? `共 ${count} 个视频 · 保存在本机，不占用官方 1000 上限`
                 : `共 ${count} 个视频 · 最多 ${TOVIEW_MAX} 个 · 与 B 站账号同步`}
             </p>
+            {!isLocalTab && error && tabVideos.length > 0 ? (
+              <p className="text-xs text-amber-400">
+                官方列表刷新失败，当前可能是旧数据：{error}
+              </p>
+            ) : null}
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              className="gap-1"
+              disabled={loading || refreshing}
+              title="重新拉取官方与本地列表"
+              onClick={() => void refresh()}
+            >
+              <RefreshCw
+                className={cn("h-4 w-4", refreshing && "animate-spin")}
+              />
+              刷新
+            </Button>
             {tabVideos.length > 0 && (
               <Button
                 size="sm"

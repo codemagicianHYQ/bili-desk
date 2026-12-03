@@ -173,9 +173,14 @@ function readStoredFollowings(): AbnormalFollowingRecord[] {
 
 async function scanFavorites(
   onProgress?: (p: IntegrityScanProgress) => void,
-): Promise<{ items: InvalidVideoRecord[]; warnings: string[] }> {
+): Promise<{
+  items: InvalidVideoRecord[];
+  warnings: string[];
+  scannedFolderIds: number[];
+}> {
   const items: InvalidVideoRecord[] = [];
   const warnings: string[] = [];
+  const scannedFolderIds: number[] = [];
   const now = Math.floor(Date.now() / 1000);
 
   emitProgress(onProgress, {
@@ -212,7 +217,11 @@ async function scanFavorites(
       warnings.push(
         `收藏夹「${folder.title}」有 ${folder.mediaCount} 条但本次未拉到列表（可能风控），已跳过`,
       );
+      await sleep(450);
+      continue;
     }
+
+    scannedFolderIds.push(folder.id);
 
     for (const media of medias) {
       const bvid = String(media.bvid ?? media.bv_id ?? "");
@@ -252,7 +261,7 @@ async function scanFavorites(
     await sleep(450);
   }
 
-  return { items, warnings };
+  return { items, warnings, scannedFolderIds };
 }
 
 async function scanToView(
@@ -347,9 +356,12 @@ async function scanFollowing(
   items: AbnormalFollowingRecord[];
   warnings: string[];
   aborted?: boolean;
+  checkedMids: number[];
+  listFailed?: boolean;
 }> {
   const items: AbnormalFollowingRecord[] = [];
   const warnings: string[] = [];
+  const checkedMids: number[] = [];
   const now = Math.floor(Date.now() / 1000);
 
   emitProgress(onProgress, {
@@ -366,11 +378,11 @@ async function scanFollowing(
     warnings.push(
       `关注列表拉取失败：${err instanceof Error ? err.message : String(err)}`,
     );
-    return { items, warnings };
+    return { items, warnings, checkedMids, listFailed: true };
   }
 
   if (followings.length === 0) {
-    return { items, warnings };
+    return { items, warnings, checkedMids };
   }
 
   emitProgress(onProgress, {
@@ -390,6 +402,7 @@ async function scanFollowing(
       if (aborted) return null;
       // 已注销的号在关注列表里就显示成「账号已注销」，不用再请求
       if (up.uname === "账号已注销") {
+        checkedMids.push(up.mid);
         items.push({
           mid: up.mid,
           name: up.uname,
@@ -411,6 +424,7 @@ async function scanFollowing(
           return null;
         }
         blockedStreak = 0;
+        checkedMids.push(up.mid);
         if (status.silence || status.deleted) {
           items.push({
             mid: up.mid,
@@ -423,7 +437,7 @@ async function scanFollowing(
           });
         }
       } catch {
-        // 单条失败不中断
+        // 单条失败不中断，也不记入 checked，保留上次归档
       }
       await sleep(FOLLOWING_DELAY_MS);
       return null;
@@ -448,14 +462,15 @@ async function scanFollowing(
     warnings.push(`${blockedTotal} 个 UP 被限流没检测到，可稍后重扫`);
   }
 
-  return { items, warnings, aborted };
+  return { items, warnings, aborted, checkedMids };
 }
 
 function dedupeVideos(list: InvalidVideoRecord[]): InvalidVideoRecord[] {
   const seen = new Set<string>();
   const out: InvalidVideoRecord[] = [];
   for (const item of list) {
-    const key = item.bvid || item.id;
+    // 用 source 感知的 id，避免同稿件在收藏和稍后再看里被合成一条
+    const key = item.id || item.bvid;
     if (seen.has(key)) continue;
     seen.add(key);
     out.push(item);
@@ -478,19 +493,65 @@ export async function runIntegrityScan(
   if (scope === "favorites") {
     const result = await scanFavorites(onProgress);
     warnings = result.warnings;
-    const kept = invalidVideos.filter((v) => v.source !== "favorite");
-    invalidVideos = dedupeVideos([...result.items, ...kept]);
+    const scanned = new Set(result.scannedFolderIds);
+    const keptOther = invalidVideos.filter((v) => v.source !== "favorite");
+    // 被跳过/风控的收藏夹保留上次失效归档，避免「扫一半旧结果消失」
+    const keptSkippedFolders = invalidVideos.filter(
+      (v) =>
+        v.source === "favorite" &&
+        (v.folderId == null || !scanned.has(v.folderId)),
+    );
+    invalidVideos = dedupeVideos([
+      ...result.items,
+      ...keptSkippedFolders,
+      ...keptOther,
+    ]);
   } else if (scope === "toview") {
     const result = await scanToView(onProgress);
     warnings = result.warnings;
-    const kept = invalidVideos.filter(
-      (v) => v.source !== "toview" && v.source !== "toview-local",
+    const toviewFailed = result.warnings.some((w) =>
+      w.includes("稍后再看扫描失败"),
     );
-    invalidVideos = dedupeVideos([...result.items, ...kept]);
+    if (toviewFailed) {
+      // 官方列表整段失败：保留旧归档，只更新本地稍后再看检出项
+      const keptOfficial = invalidVideos.filter((v) => v.source === "toview");
+      const keptOther = invalidVideos.filter(
+        (v) => v.source !== "toview" && v.source !== "toview-local",
+      );
+      const localItems = result.items.filter(
+        (v) => v.source === "toview-local",
+      );
+      invalidVideos = dedupeVideos([
+        ...localItems,
+        ...keptOfficial,
+        ...keptOther,
+      ]);
+    } else {
+      const kept = invalidVideos.filter(
+        (v) => v.source !== "toview" && v.source !== "toview-local",
+      );
+      invalidVideos = dedupeVideos([...result.items, ...kept]);
+    }
   } else {
     const result = await scanFollowing(onProgress);
     warnings = result.warnings;
-    abnormalFollowings = result.items;
+    if (result.listFailed) {
+      // 关注列表都没拉到，整表覆盖会清空归档
+      abnormalFollowings = readStoredFollowings();
+    } else {
+      const checked = new Set(result.checkedMids);
+      const keptUnchecked = abnormalFollowings.filter(
+        (item) => !checked.has(item.mid),
+      );
+      const byMid = new Map<number, AbnormalFollowingRecord>();
+      for (const item of keptUnchecked) byMid.set(item.mid, item);
+      for (const item of result.items) byMid.set(item.mid, item);
+      // 已确认正常的 mid 从归档里拿掉
+      for (const mid of checked) {
+        if (!result.items.some((item) => item.mid === mid)) byMid.delete(mid);
+      }
+      abnormalFollowings = [...byMid.values()];
+    }
   }
 
   appStore.set("invalidVideos", invalidVideos);

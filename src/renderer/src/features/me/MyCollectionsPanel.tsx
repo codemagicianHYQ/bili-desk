@@ -566,12 +566,21 @@ export function MyCollectionsPanel({
                 <button
                   key={value}
                   type="button"
+                  disabled={classifying && value !== mode}
+                  title={
+                    classifying && value !== mode
+                      ? "分类进行中，请稍后再切换"
+                      : undefined
+                  }
                   onClick={() => switchMode(value)}
                   className={cn(
                     "flex-1 rounded-md py-1.5 text-xs font-medium transition-colors",
                     mode === value
                       ? "bg-background text-foreground shadow-sm"
                       : "text-muted-foreground hover:text-foreground",
+                    classifying &&
+                      value !== mode &&
+                      "cursor-not-allowed opacity-50",
                   )}
                 >
                   {label}
@@ -581,42 +590,46 @@ export function MyCollectionsPanel({
           </div>
         )}
 
-        {localMode && (
+        {(localMode || classifying || Boolean(classifyMessage)) && (
           <div className="space-y-2 border-b border-border/60 p-3">
-            <p className="text-[11px] leading-relaxed text-muted-foreground">
-              合并「我收藏的」和「我创建的」，按标题与简介用规则 + AI
-              分成两级目录。手动移动过的不会被覆盖，双击分类可重命名。
-            </p>
-            <div className="flex gap-1.5">
-              <Button
-                type="button"
-                size="sm"
-                variant="secondary"
-                className="flex-1 gap-1.5"
-                disabled={classifying}
-                onClick={() => void runClassify("new")}
-                title="只整理还没有分类的合集"
-              >
-                {classifying ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Sparkles className="h-3.5 w-3.5" />
-                )}
-                整理新增
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                className="gap-1 px-2"
-                disabled={classifying}
-                onClick={() => void runClassify("all")}
-                title="除手动移动的以外，全部重新分类"
-              >
-                <RefreshCw className="h-3.5 w-3.5" />
-                全部重整
-              </Button>
-            </div>
+            {localMode && (
+              <>
+                <p className="text-[11px] leading-relaxed text-muted-foreground">
+                  合并「我收藏的」和「我创建的」，按标题与简介用规则 + AI
+                  分成两级目录。手动移动过的不会被覆盖，双击分类可重命名。
+                </p>
+                <div className="flex gap-1.5">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    className="flex-1 gap-1.5"
+                    disabled={classifying}
+                    onClick={() => void runClassify("new")}
+                    title="只整理还没有分类的合集"
+                  >
+                    {classifying ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Sparkles className="h-3.5 w-3.5" />
+                    )}
+                    整理新增
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="gap-1 px-2"
+                    disabled={classifying}
+                    onClick={() => void runClassify("all")}
+                    title="除手动移动的以外，全部重新分类"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    全部重整
+                  </Button>
+                </div>
+              </>
+            )}
             {classifying && classifyPercent > 0 && (
               <div className="h-1.5 overflow-hidden rounded-full bg-secondary">
                 <div
@@ -627,6 +640,7 @@ export function MyCollectionsPanel({
             )}
             {classifyMessage && (
               <p className="text-[11px] text-muted-foreground">
+                {!localMode && classifying ? "后台整理中 · " : ""}
                 {classifyMessage}
               </p>
             )}

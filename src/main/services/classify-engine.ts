@@ -514,11 +514,16 @@ export class ClassifyEngine {
       });
     } catch (error) {
       flushCache(true);
+      try {
+        taxonomyRepo.pruneEmptyAiUpGroups();
+      } catch {
+        // ignore prune failures on error path
+      }
       const base = error instanceof Error ? error.message : "分类任务失败";
       taxonomyRepo.updateTask(taskId, {
         status: "failed",
         progress: 100,
-        message: `${base}。已判断的 UP 都存下了，再次整理会接着来，不用从头判断`,
+        message: `${base}。判断缓存已保存，侧栏分组要等跑完一轮才会更新；再次整理会接着上次的缓存继续`,
       });
     }
   }

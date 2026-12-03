@@ -7047,6 +7047,8 @@ class BiliApiService {
     latestDynamicAt: number;
     latestDynamicText: string;
     latestDynamicId: string;
+    videoOk: boolean;
+    dynamicOk: boolean;
   }> {
     const empty = {
       latestVideoAt: 0,
@@ -7055,6 +7057,8 @@ class BiliApiService {
       latestDynamicAt: 0,
       latestDynamicText: "",
       latestDynamicId: "",
+      videoOk: false,
+      dynamicOk: false,
     };
 
     const [videoSettled, dynamicSettled] = await Promise.allSettled([
@@ -7065,6 +7069,7 @@ class BiliApiService {
     const result = { ...empty };
 
     if (videoSettled.status === "fulfilled") {
+      result.videoOk = true;
       const first = videoSettled.value.videos[0];
       if (first) {
         result.latestVideoAt = Number(first.pubdate) || 0;
@@ -7074,6 +7079,7 @@ class BiliApiService {
     }
 
     if (dynamicSettled.status === "fulfilled") {
+      result.dynamicOk = true;
       const first = dynamicSettled.value.items[0];
       if (first) {
         result.latestDynamicAt = Number(first.pubTime) || 0;

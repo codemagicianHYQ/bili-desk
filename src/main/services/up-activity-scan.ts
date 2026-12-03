@@ -84,10 +84,15 @@ export async function runUpActivityScan(
     total: followings.length,
   });
 
+  const previousByMid = new Map(
+    readArchive().map((item) => [item.mid, item] as const),
+  );
+
   const items = await mapPool(
     followings,
     3,
     async (up) => {
+      const prev = previousByMid.get(up.mid);
       const base: UpActivityRecord = {
         mid: up.mid,
         name: up.uname,
@@ -103,8 +108,43 @@ export async function runUpActivityScan(
       };
       try {
         const activity = await biliApi.getUpLatestActivity(up.mid);
-        Object.assign(base, activity);
+        if (activity.videoOk) {
+          base.latestVideoAt = activity.latestVideoAt;
+          base.latestVideoTitle = activity.latestVideoTitle;
+          base.latestVideoBvid = activity.latestVideoBvid;
+        } else if (prev) {
+          // 稿件侧失败时沿用上次，避免被当成「暂无稿件」
+          base.latestVideoAt = prev.latestVideoAt;
+          base.latestVideoTitle = prev.latestVideoTitle;
+          base.latestVideoBvid = prev.latestVideoBvid;
+        }
+        if (activity.dynamicOk) {
+          base.latestDynamicAt = activity.latestDynamicAt;
+          base.latestDynamicText = activity.latestDynamicText;
+          base.latestDynamicId = activity.latestDynamicId;
+        } else if (prev) {
+          base.latestDynamicAt = prev.latestDynamicAt;
+          base.latestDynamicText = prev.latestDynamicText;
+          base.latestDynamicId = prev.latestDynamicId;
+        }
+        if (!activity.videoOk && !activity.dynamicOk) {
+          base.error = "拉取失败（可能被限流），已保留上次记录";
+          if (warnings.length < 20) {
+            warnings.push(`${up.uname || up.mid}：${base.error}`);
+          }
+        } else if (!activity.videoOk || !activity.dynamicOk) {
+          const side = !activity.videoOk ? "稿件" : "动态";
+          base.error = `${side}拉取失败，该侧沿用上次`;
+        }
       } catch (err) {
+        if (prev) {
+          base.latestVideoAt = prev.latestVideoAt;
+          base.latestVideoTitle = prev.latestVideoTitle;
+          base.latestVideoBvid = prev.latestVideoBvid;
+          base.latestDynamicAt = prev.latestDynamicAt;
+          base.latestDynamicText = prev.latestDynamicText;
+          base.latestDynamicId = prev.latestDynamicId;
+        }
         base.error = err instanceof Error ? err.message : String(err);
         if (warnings.length < 20) {
           warnings.push(`${up.uname || up.mid}：${base.error}`);
