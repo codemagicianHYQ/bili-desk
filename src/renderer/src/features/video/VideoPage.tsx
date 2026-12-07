@@ -469,6 +469,7 @@ export function VideoPage({ bvid, active = true }: VideoPageProps) {
                 )}
                 {video.charge && (
                   <ChargeAccessNotice
+                    resetKey={video.bvid || bvid}
                     title={video.charge.title}
                     subtitle={
                       previewEnded && !video.charge.unlocked
@@ -794,18 +795,30 @@ export function VideoPage({ bvid, active = true }: VideoPageProps) {
 }
 
 function ChargeAccessNotice({
+  resetKey,
   title,
   subtitle,
   buttonText,
   payUrl,
   ended,
 }: {
+  resetKey: string;
   title: string;
   subtitle: string;
   buttonText?: string;
   payUrl?: string;
   ended: boolean;
 }) {
+  const [visible, setVisible] = useState(true);
+
+  useEffect(() => {
+    setVisible(true);
+    // 试看结束的全屏遮罩要一直留着；角标提示只显示 5 秒
+    if (ended) return;
+    const timer = window.setTimeout(() => setVisible(false), 5000);
+    return () => window.clearTimeout(timer);
+  }, [resetKey, ended]);
+
   const openPay = () => {
     if (!payUrl) return;
     void window.biliDesk.app.openExternal(payUrl);
@@ -837,6 +850,7 @@ function ChargeAccessNotice({
       </div>
     );
   }
+  if (!visible) return null;
   return (
     <div className="pointer-events-none absolute bottom-14 left-3 z-20">
       {card}
