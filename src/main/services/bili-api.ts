@@ -12195,7 +12195,7 @@ class BiliApiService {
 
     const res = await this.client.get("/x/web-interface/history/cursor", {
       params,
-      headers: { Referer: "https://www.bilibili.com/history" },
+      headers: { Referer: "https://www.bilibili.com/account/history" },
       validateStatus: () => true,
     });
 
@@ -12285,24 +12285,34 @@ class BiliApiService {
     const extraFilters = { ...filters, keyword: "" };
     const needFilter = this.historyNeedsScan(extraFilters);
 
+    // business 必填：综合也要传 all，缺省会直接 -400「请求错误」
+    const business = type === "all" ? "all" : type;
     const params: Record<string, string | number> = {
       pn,
       keyword,
+      business,
       ps: 20,
     };
-    if (type !== "all") params.business = type;
 
     const res = await this.client.get("/x/web-interface/history/search", {
       params,
-      headers: { Referer: "https://www.bilibili.com/history" },
+      headers: { Referer: "https://www.bilibili.com/account/history" },
       validateStatus: () => true,
     });
 
     if (res.status === 412 || res.data?.code === -412) {
       throw new Error("请求被 B 站安全策略拦截，请稍后重试");
     }
-    if (res.status === 404 || res.data?.code === -404) {
-      return this.listWatchHistory(type, undefined, filters);
+    // 旧接口/参数不支持时，退回游标列表本地按标题过滤
+    if (
+      res.status === 404 ||
+      res.data?.code === -404 ||
+      res.data?.code === -400
+    ) {
+      return this.listWatchHistory(type, undefined, {
+        ...filters,
+        keyword,
+      });
     }
     if (res.data?.code !== 0) {
       throw new Error(formatBiliApiError(res.data, "历史搜索失败"));
@@ -12334,7 +12344,7 @@ class BiliApiService {
     if (!isLoggedIn()) return true;
     await this.ensureBuvid3();
     const res = await this.client.get("/x/v2/history/shadow", {
-      headers: { Referer: "https://www.bilibili.com/history" },
+      headers: { Referer: "https://www.bilibili.com/account/history" },
       validateStatus: () => true,
     });
     if (res.status === 412 || res.data?.code === -412) {
@@ -12360,7 +12370,7 @@ class BiliApiService {
       {
         headers: {
           "Content-Type": "application/x-www-form-urlencoded",
-          Referer: "https://www.bilibili.com/history",
+          Referer: "https://www.bilibili.com/account/history",
           Origin: "https://www.bilibili.com",
         },
         validateStatus: () => true,
