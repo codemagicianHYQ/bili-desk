@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Zap } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -81,6 +81,75 @@ export function useCoverChargeBadge(bvid?: string, known?: string): string {
   }, [bvid, known]);
 
   return known || badge;
+}
+
+/**
+ * 打开「仅充电」时批量识别角标；返回已确认是充电视频的 bvid 集合。
+ * 识别未完成前列表会逐步变短，scanning 为 true。
+ */
+export function useChargeOnlyFilter(bvids: string[], enabled: boolean) {
+  const uniqueKey = useMemo(() => {
+    const ids = [
+      ...new Set(bvids.map((id) => id.trim()).filter(Boolean)),
+    ].sort();
+    return ids.join("\0");
+  }, [bvids]);
+
+  const [chargeIds, setChargeIds] = useState<Set<string>>(() => new Set());
+  const [scanning, setScanning] = useState(false);
+  const [checked, setChecked] = useState(0);
+  const [total, setTotal] = useState(0);
+
+  useEffect(() => {
+    if (!enabled) {
+      setChargeIds(new Set());
+      setScanning(false);
+      setChecked(0);
+      setTotal(0);
+      return;
+    }
+
+    const ids = uniqueKey ? uniqueKey.split("\0") : [];
+    let cancelled = false;
+    const nextCharge = new Set<string>();
+    let done = 0;
+
+    for (const id of ids) {
+      const cached = resolved.get(id);
+      if (cached === undefined) continue;
+      done += 1;
+      if (cached) nextCharge.add(id);
+    }
+
+    setChargeIds(new Set(nextCharge));
+    setChecked(done);
+    setTotal(ids.length);
+    setScanning(done < ids.length);
+
+    void (async () => {
+      const pendingIds = ids.filter((id) => !resolved.has(id));
+      const CHUNK = 48;
+      for (let i = 0; i < pendingIds.length; i += CHUNK) {
+        if (cancelled) return;
+        const chunk = pendingIds.slice(i, i + CHUNK);
+        const values = await Promise.all(chunk.map((id) => requestChargeBadge(id)));
+        if (cancelled) return;
+        chunk.forEach((id, index) => {
+          if (values[index]) nextCharge.add(id);
+        });
+        done += chunk.length;
+        setChargeIds(new Set(nextCharge));
+        setChecked(Math.min(done, ids.length));
+      }
+      if (!cancelled) setScanning(false);
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [enabled, uniqueKey]);
+
+  return { chargeIds, scanning, checked, total };
 }
 
 export function ChargeCoverBadge({

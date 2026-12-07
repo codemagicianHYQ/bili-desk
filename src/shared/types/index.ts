@@ -712,12 +712,24 @@ export interface FavResource {
   intro?: string;
   upper: { mid: number; name: string };
   duration: number;
+  /** 列表若带充电标记会填这里；多数情况仍需 lookupChargeBadges 补齐 */
+  chargeBadge?: string;
 }
 
 export interface FavResourcesPage {
   resources: FavResource[];
   page: number;
   hasMore: boolean;
+}
+
+/** 整夹拉取结果（充电筛选 / 风控软停） */
+export interface FavFolderPullResult {
+  resources: FavResource[];
+  /** 官方 media_count，可能略大于实际可列条数 */
+  mediaCount: number;
+  complete: boolean;
+  blocked: boolean;
+  message?: string;
 }
 
 export interface FollowingUp {
@@ -2312,7 +2324,20 @@ export interface BiliDeskApi {
       page?: number,
       riskRetry?: "short" | "long",
       expectedCount?: number,
+      keyword?: string,
     ) => Promise<FavResourcesPage>;
+    /** 拉完整夹列表（分页合并），仅充电扫描 / 整夹搜索用 */
+    getAllFavResourcesInFolder: (mediaId: number) => Promise<FavResource[]>;
+    /** 整夹拉取：更慢节流、可接 seed、412 软停 */
+    pullFavFolderResources: (
+      mediaId: number,
+      options?: {
+        keyword?: string;
+        expectedCount?: number;
+        soft?: boolean;
+        seed?: FavResource[];
+      },
+    ) => Promise<FavFolderPullResult>;
     removeFavResources: (mediaId: number, aids: number[]) => Promise<void>;
     moveFavResources: (
       srcMediaId: number,
@@ -2522,6 +2547,7 @@ export interface BiliDeskApi {
       page?: number,
     ) => Promise<UpVideosPage>;
     getSeriesArchives: (
+      mid: number,
       seriesId: number,
       page?: number,
     ) => Promise<UpVideosPage>;

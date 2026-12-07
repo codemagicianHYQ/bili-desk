@@ -439,6 +439,8 @@ class BiliApiService {
   private memberClient: AxiosInstance;
   private liveClient: AxiosInstance;
   private playQualityCache = new Map<string, PlayQualityOption[]>();
+  /** 收藏夹列表被 412 后，全局冷却到这个时间戳再继续拉 */
+  private favListCooldownUntil = 0;
   private static readonly MAIN_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 
   private pruneBoundedMap<T>(
@@ -6275,9 +6277,14 @@ class BiliApiService {
   private mapFavMedias(medias: unknown[]): FavResource[] {
     return medias.map((m) => {
       const media = m as Record<string, unknown>;
+      const bvid = (media.bvid as string) ?? "";
+      const chargeBadge = this.readChargeBadge(media);
+      if (bvid && chargeBadge) this.rememberChargeBadge(bvid, chargeBadge);
+      else if (bvid && this.chargeKnownOff(media))
+        this.rememberChargeBadge(bvid, "");
       return {
         id: media.id as number,
-        bvid: (media.bvid as string) ?? "",
+        bvid,
         title: media.title as string,
         cover: (media.cover as string) ?? "",
         intro: String(media.intro ?? media.desc ?? ""),
@@ -6286,8 +6293,21 @@ class BiliApiService {
           name: (media.upper as { name: string })?.name ?? "",
         },
         duration: (media.duration as number) ?? 0,
+        ...(chargeBadge ? { chargeBadge } : {}),
       };
     });
+  }
+
+  private async waitFavListCooldown() {
+    const wait = this.favListCooldownUntil - Date.now();
+    if (wait > 0) await sleep(wait);
+  }
+
+  private markFavListBlocked(seconds = 90) {
+    this.favListCooldownUntil = Math.max(
+      this.favListCooldownUntil,
+      Date.now() + seconds * 1000,
+    );
   }
 
   private async fetchFavResourcePage(
@@ -6296,13 +6316,17 @@ class BiliApiService {
     pageSize: number,
     riskRetry: "short" | "long" = "short",
     expectedCount = 0,
-  ): Promise<{ medias: unknown[]; hasMore: boolean }> {
+    keyword = "",
+  ): Promise<{ medias: unknown[]; hasMore: boolean; mediaCount: number }> {
     await this.ensureBuvid3();
+    await this.waitFavListCooldown();
 
-    const waits = riskRetry === "long" ? [2500, 6000, 12000] : [1200, 2500];
+    const waits =
+      riskRetry === "long" ? [4000, 10000, 20000] : [1500, 3500, 8000];
     const maxAttempts = waits.length + 1;
     const mid =
       appStore.get("user")?.mid ?? Number(appStore.get("cookies").DedeUserID);
+    const kw = keyword.trim();
 
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       const res = await this.client.get("/x/v3/fav/resource/list", {
@@ -6314,7 +6338,7 @@ class BiliApiService {
           mobi_app: "web",
           type: 0,
           tid: 0,
-          keyword: "",
+          keyword: kw,
           order: "mtime",
         },
         headers: {
@@ -6327,6 +6351,7 @@ class BiliApiService {
 
       const code = res.data?.code as number | undefined;
       if (res.status === 412 || code === -412) {
+        this.markFavListBlocked(attempt >= maxAttempts ? 120 : 45);
         if (attempt < maxAttempts) {
           await sleep(waits[attempt - 1] ?? 2000);
           continue;
@@ -6345,6 +6370,12 @@ class BiliApiService {
       const rawCount = info?.media_count ?? data?.media_count;
       const infoCount = Number(rawCount);
       const countKnown = Number.isFinite(infoCount);
+      const mediaCount =
+        countKnown && infoCount >= 0
+          ? infoCount
+          : expectedCount > 0
+            ? expectedCount
+            : 0;
       const expect =
         (countKnown && infoCount > 0 ? infoCount : 0) ||
         (expectedCount > 0 ? expectedCount : 0);
@@ -6352,8 +6383,13 @@ class BiliApiService {
       // 空夹：medias 常为 null，且 media_count 明确为 0
       if (medias == null) {
         if (code === 0 && ((countKnown && infoCount === 0) || expect === 0)) {
-          return { medias: [], hasMore: false };
+          return { medias: [], hasMore: false, mediaCount };
         }
+        // 第二页及以后 medias=null：当作没有更多，避免把「已拉完」误判成 412
+        if (page > 1 && code === 0) {
+          return { medias: [], hasMore: false, mediaCount };
+        }
+        this.markFavListBlocked(45);
         if (attempt < maxAttempts) {
           await sleep(waits[attempt - 1] ?? 2000);
           continue;
@@ -6365,16 +6401,33 @@ class BiliApiService {
         );
       }
 
-      const hasMore = Boolean(data?.has_more) || medias.length >= pageSize;
-      // 夹里明明有稿，列表却给空数组：风控软失败
-      if (medias.length === 0 && expect > 0) {
+      // 夹里明明有稿，首页却给空数组：风控软失败
+      if (medias.length === 0 && expect > 0 && page <= 1) {
+        this.markFavListBlocked(45);
         if (attempt < maxAttempts) {
           await sleep(waits[attempt - 1] ?? 2000);
           continue;
         }
         throw new Error(`[412] 收藏夹有 ${expect} 条但列表未返回，请稍后重试`);
       }
-      return { medias, hasMore };
+      // 后续页空列表：正常结束
+      if (medias.length === 0) {
+        return { medias: [], hasMore: false, mediaCount };
+      }
+
+      // B 站偶发本页不足 ps（如 19/20），且 has_more 不可靠；用官方计数兜底
+      const fetchedThrough = (page - 1) * pageSize + medias.length;
+      const apiFlag = data?.has_more;
+      const explicitMore = apiFlag === true || apiFlag === 1 || apiFlag === "1";
+      const explicitNoMore =
+        apiFlag === false || apiFlag === 0 || apiFlag === "0";
+      let hasMore = false;
+      if (explicitMore) hasMore = true;
+      else if (medias.length >= pageSize) hasMore = true;
+      else if (explicitNoMore) hasMore = false;
+      else if (expect > 0 && fetchedThrough < expect) hasMore = true;
+
+      return { medias, hasMore, mediaCount };
     }
 
     throw new Error("收藏列表获取失败，请稍后重试");
@@ -6857,6 +6910,7 @@ class BiliApiService {
     pageSize = 20,
     riskRetry: "short" | "long" = "short",
     expectedCount = 0,
+    keyword = "",
   ): Promise<{
     resources: FavResource[];
     page: number;
@@ -6868,6 +6922,7 @@ class BiliApiService {
       pageSize,
       riskRetry,
       expectedCount,
+      keyword,
     );
     return {
       resources: this.mapFavMedias(medias),
@@ -6879,29 +6934,119 @@ class BiliApiService {
   async getAllFavResourcesInFolder(
     mediaId: number,
     onPage?: (fetchedCount: number) => void | Promise<void>,
+    keyword = "",
   ): Promise<FavResource[]> {
+    const result = await this.pullFavFolderResources(mediaId, {
+      keyword,
+      soft: false,
+      onPage,
+    });
+    return result.resources;
+  }
+
+  /**
+   * 整夹拉取（充电筛选用）：更慢的节流、412 软停、返回官方计数便于解释 750/751。
+   * soft=true 时风控不抛错，带着已拉到的内容返回。
+   */
+  async pullFavFolderResources(
+    mediaId: number,
+    options?: {
+      keyword?: string;
+      expectedCount?: number;
+      soft?: boolean;
+      /** 已加载的前几页，避免整夹扫描从头再打一遍 */
+      seed?: FavResource[];
+      onPage?: (fetchedCount: number) => void | Promise<void>;
+    },
+  ): Promise<{
+    resources: FavResource[];
+    mediaCount: number;
+    complete: boolean;
+    blocked: boolean;
+    message?: string;
+  }> {
     const pageSize = 40;
+    const kw = (options?.keyword ?? "").trim();
+    const soft = Boolean(options?.soft);
+    const seed = options?.seed ?? [];
+    const seen = new Set<number>();
     const all: FavResource[] = [];
-    let page = 1;
+
+    // 只沿用 seed 里的完整页，尾页不完整则从该页重拉，避免漏稿
+    const completePages = Math.floor(seed.length / pageSize);
+    const keepCount = completePages * pageSize;
+    for (const item of seed.slice(0, keepCount)) {
+      if (!item?.id || seen.has(item.id)) continue;
+      seen.add(item.id);
+      all.push(item);
+    }
+    let page = completePages + 1;
+
+    let mediaCount = Math.max(0, Number(options?.expectedCount) || 0);
+    let blocked = false;
+    let message: string | undefined;
 
     while (true) {
-      const { medias, hasMore } = await this.fetchFavResourcePage(
-        mediaId,
-        page,
-        pageSize,
-        "long",
-      );
-      if (medias.length === 0) break;
+      try {
+        const {
+          medias,
+          hasMore,
+          mediaCount: pageCount,
+        } = await this.fetchFavResourcePage(
+          mediaId,
+          page,
+          pageSize,
+          "long",
+          mediaCount,
+          kw,
+        );
+        if (pageCount > 0) mediaCount = pageCount;
+        if (medias.length === 0) break;
 
-      all.push(...this.mapFavMedias(medias));
-      await onPage?.(all.length);
+        for (const mapped of this.mapFavMedias(medias)) {
+          if (!mapped.id || seen.has(mapped.id)) continue;
+          seen.add(mapped.id);
+          all.push(mapped);
+        }
+        await options?.onPage?.(all.length);
 
-      if (!hasMore) break;
-      page++;
-      await sleep(page < 8 ? 700 : page < 20 ? 1100 : 1600);
+        if (!hasMore) break;
+        page++;
+        // 比分类/完整性扫描更保守，降低连扫多夹时的 412
+        const pause =
+          page < 5 ? 1400 : page < 12 ? 2200 : page < 25 ? 3200 : 4200;
+        await sleep(pause);
+        if (page % 5 === 0) await sleep(2500);
+      } catch (err) {
+        const text = err instanceof Error ? err.message : String(err);
+        const is412 = text.includes("412") || text.includes("安全策略");
+        if (is412) this.markFavListBlocked(120);
+        if (soft) {
+          blocked = true;
+          message = is412
+            ? all.length > 0
+              ? `拉到 ${all.length} 条后被风控拦截，已暂停；请等 2～3 分钟再继续`
+              : "请求被 B 站安全策略拦截，请等 2～3 分钟再试，不要连点其它夹"
+            : text;
+          break;
+        }
+        throw err;
+      }
     }
 
-    return all;
+    // 官方 media_count 常含失效稿，列表会少几条；差得不多就算拉完
+    const gap = mediaCount > 0 ? mediaCount - all.length : 0;
+    const complete =
+      !blocked &&
+      (mediaCount <= 0 || all.length >= mediaCount || (gap > 0 && gap <= 3));
+
+    if (!blocked && gap > 0 && gap <= 3) {
+      message = `官方计数 ${mediaCount}，实际可列 ${all.length}（差 ${gap} 多为失效/不同步，不是漏检）`;
+    } else if (!blocked && gap > 3) {
+      message = `只拉到 ${all.length}/${mediaCount}，可能未拉全`;
+    }
+
+    return { resources: all, mediaCount, complete, blocked, message };
   }
 
   /** 扫描用：保留 medias 原始字段（含 attr）
@@ -13248,12 +13393,28 @@ class BiliApiService {
     };
   }
 
-  async getSeriesArchives(seriesId: number, page = 1): Promise<UpVideosPage> {
+  async getSeriesArchives(
+    mid: number,
+    seriesId: number,
+    page = 1,
+  ): Promise<UpVideosPage> {
     await this.ensureBuvid3();
 
+    if (!mid || !seriesId) {
+      throw new Error("系列视频缺少 UP mid 或系列 id");
+    }
+
+    // B 站系列稿件列表必须带 mid；分页参数是 pn/ps（不是 page_num/page_size）
     const res = await this.client.get("/x/series/archives", {
-      params: { series_id: seriesId, page_num: page, page_size: 30 },
-      headers: { Referer: "https://www.bilibili.com/" },
+      params: {
+        mid,
+        series_id: seriesId,
+        only_normal: 1,
+        sort: "desc",
+        pn: page,
+        ps: 30,
+      },
+      headers: { Referer: `https://space.bilibili.com/${mid}/lists` },
       validateStatus: () => true,
     });
 
@@ -13263,8 +13424,8 @@ class BiliApiService {
 
     const data = res.data?.data as Record<string, unknown> | undefined;
     const meta = data?.meta as Record<string, unknown> | undefined;
-    const mid = (meta?.mid as number) ?? 0;
-    return this.normalizeArchivesPage(data, mid, page);
+    const ownerMid = Number(meta?.mid) || mid;
+    return this.normalizeArchivesPage(data, ownerMid, page);
   }
 
   async getBangumiFollowList(

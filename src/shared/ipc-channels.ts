@@ -76,6 +76,8 @@ export const IPC = {
   BILI_FAV_FOLDER_SUGGEST: "bili:fav-folder-suggest",
   BILI_VIDEO_FAV_SET: "bili:video-fav-set",
   BILI_FAV_RESOURCES: "bili:fav-resources",
+  BILI_FAV_RESOURCES_ALL: "bili:fav-resources-all",
+  BILI_FAV_RESOURCES_PULL: "bili:fav-resources-pull",
   BILI_FAV_RESOURCES_REMOVE: "bili:fav-resources-remove",
   BILI_FAV_RESOURCES_MOVE: "bili:fav-resources-move",
   BILI_FAV_RESOURCES_CLEAN: "bili:fav-resources-clean",

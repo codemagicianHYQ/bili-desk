@@ -48,7 +48,10 @@ export function UpSpaceCollectionsPanel({
       .getUserCollections(mid, 1)
       .then((result) => {
         if (cancelled) return;
-        const next = [...result.seasons, ...result.series];
+        const next = [...result.seasons, ...result.series].map((item) => ({
+          ...item,
+          ownerMid: item.ownerMid || mid,
+        }));
         setItems(next);
         // 只查合集订阅态；系列（series）没有同一套订阅接口
         if (!selfMid || Number(selfMid) === Number(mid)) return;
@@ -127,15 +130,34 @@ export function UpSpaceCollectionsPanel({
   const openCollection = useCallback(
     async (item: UserCollectionItem, page = 1) => {
       setSelected(item);
+      setError("");
+      setVideos([]);
+      setVideoPage(page);
+      setVideoTotal(item.total || 0);
+      if (item.kind === "series" && item.total === 0) {
+        setVideosLoading(false);
+        return;
+      }
       setVideosLoading(true);
+      const ownerMid = item.ownerMid || mid;
       try {
         const result =
           item.kind === "season"
-            ? await window.biliDesk.bili.getSeasonArchives(mid, item.id, page)
-            : await window.biliDesk.bili.getSeriesArchives(item.id, page);
+            ? await window.biliDesk.bili.getSeasonArchives(
+                ownerMid,
+                item.id,
+                page,
+              )
+            : await window.biliDesk.bili.getSeriesArchives(
+                ownerMid,
+                item.id,
+                page,
+              );
         setVideos(result.videos);
         setVideoPage(result.page);
-        setVideoTotal(result.total);
+        setVideoTotal(
+          result.total > 0 ? result.total : item.total || result.videos.length,
+        );
       } catch (err) {
         setError(formatUserSpaceError(err));
       } finally {
@@ -219,8 +241,15 @@ export function UpSpaceCollectionsPanel({
           </div>
         </div>
         {subError && <p className="text-xs text-red-400">{subError}</p>}
+        {error && <p className="text-xs text-red-400">{error}</p>}
         {videosLoading && videos.length === 0 ? (
           <p className="text-sm text-muted-foreground">加载视频...</p>
+        ) : videos.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            {selected.kind === "series" && selected.total === 0
+              ? "这个系列还没有内容（常见于自动创建的「直播回放」占位）"
+              : "暂时没有可展示的视频"}
+          </p>
         ) : (
           <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-4">
             {videos.map((video) => (
@@ -239,88 +268,112 @@ export function UpSpaceCollectionsPanel({
     );
   }
 
+  const seasons = shown.filter((item) => item.kind === "season");
+  const series = shown.filter((item) => item.kind === "series");
+
   return (
     <div className="space-y-3">
+      {!preview && (
+        <p className="text-xs text-muted-foreground">
+          合集（season）可订阅、封面成套；系列（series）是 UP
+          自建视频列表，一般不能订阅。下方会一起展示，数量与页签「合集」可能不完全一致。
+        </p>
+      )}
       {subError && <p className="text-xs text-red-400">{subError}</p>}
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        {shown.map((item) => {
-          const canSubscribe =
-            !preview &&
-            item.kind === "season" &&
-            !isOwnSpace &&
-            Boolean(selfMid);
-          const subscribed = subscribedIds.has(item.id);
-          return (
-            <div
-              key={`${item.kind}-${item.id}`}
-              className={cn(
-                "overflow-hidden rounded-xl border border-border bg-card text-left transition-colors",
-                !preview && "hover:bg-secondary/40",
-              )}
-            >
-              <button
-                type="button"
-                onClick={() => {
-                  if (!preview) void openCollection(item);
-                }}
-                className="block w-full text-left"
-              >
-                {item.cover ? (
-                  <BiliImage
-                    src={item.cover}
-                    alt=""
-                    className="aspect-video w-full object-cover"
-                  />
-                ) : (
-                  <div className="flex aspect-video items-center justify-center bg-muted">
-                    {item.kind === "season" ? (
-                      <Folder className="h-6 w-6 text-muted-foreground" />
-                    ) : (
-                      <Layers className="h-6 w-6 text-muted-foreground" />
+      {[
+        { title: "合集", list: seasons },
+        { title: "系列", list: series },
+      ]
+        .filter((group) => group.list.length > 0)
+        .map((group) => (
+          <div key={group.title} className="space-y-2">
+            {!preview && (
+              <p className="text-xs font-medium text-muted-foreground">
+                {group.title}
+                {group.list.length > 0 ? ` · ${group.list.length}` : ""}
+              </p>
+            )}
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+              {group.list.map((item) => {
+                const canSubscribe =
+                  !preview &&
+                  item.kind === "season" &&
+                  !isOwnSpace &&
+                  Boolean(selfMid);
+                const subscribed = subscribedIds.has(item.id);
+                return (
+                  <div
+                    key={`${item.kind}-${item.id}`}
+                    className={cn(
+                      "overflow-hidden rounded-xl border border-border bg-card text-left transition-colors",
+                      !preview && "hover:bg-secondary/40",
                     )}
-                  </div>
-                )}
-              </button>
-              <div className="space-y-2 p-2.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!preview) void openCollection(item);
-                  }}
-                  className="block w-full text-left"
-                >
-                  <p className="line-clamp-2 text-sm font-medium">
-                    {item.title}
-                  </p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {item.kind === "season" ? "合集" : "系列"} · {item.total}{" "}
-                    个内容
-                  </p>
-                </button>
-                {canSubscribe && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant={subscribed ? "outline" : "default"}
-                    className="h-7 w-full px-2 text-xs"
-                    disabled={subBusyId === item.id}
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      void handleToggleSubscribe(item);
-                    }}
                   >
-                    {subBusyId === item.id
-                      ? "处理中..."
-                      : subscribed
-                        ? "已订阅"
-                        : "订阅合集"}
-                  </Button>
-                )}
-              </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!preview) void openCollection(item);
+                      }}
+                      className="block w-full text-left"
+                    >
+                      {item.cover ? (
+                        <BiliImage
+                          src={item.cover}
+                          alt=""
+                          className="aspect-video w-full object-cover"
+                        />
+                      ) : (
+                        <div className="flex aspect-video items-center justify-center bg-muted">
+                          {item.kind === "season" ? (
+                            <Folder className="h-6 w-6 text-muted-foreground" />
+                          ) : (
+                            <Layers className="h-6 w-6 text-muted-foreground" />
+                          )}
+                        </div>
+                      )}
+                    </button>
+                    <div className="space-y-2 p-2.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!preview) void openCollection(item);
+                        }}
+                        className="block w-full text-left"
+                      >
+                        <p className="line-clamp-2 text-sm font-medium">
+                          {item.title}
+                        </p>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          {item.kind === "season" ? "合集" : "系列"} ·{" "}
+                          {item.total} 个内容
+                        </p>
+                      </button>
+                      {canSubscribe && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant={subscribed ? "outline" : "default"}
+                          className="h-7 w-full px-2 text-xs"
+                          disabled={subBusyId === item.id}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            void handleToggleSubscribe(item);
+                          }}
+                        >
+                          {subBusyId === item.id
+                            ? "处理中..."
+                            : subscribed
+                              ? "已订阅"
+                              : "订阅合集"}
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
-          );
-        })}
-      </div>
+          </div>
+        ))}
     </div>
   );
 }

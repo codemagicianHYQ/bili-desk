@@ -11,6 +11,7 @@ import {
 import { useAppStore } from "@/stores/app-store";
 import { TOVIEW_MAX, useWatchLaterStore } from "@/stores/watch-later-store";
 import { VideoCard } from "@/components/video/VideoCard";
+import { useChargeOnlyFilter } from "@/components/video/charge-badge";
 import { Button } from "@/components/ui/button";
 import { PaginationBar } from "@/components/ui/pagination-bar";
 import { cn, formatDuration } from "@/lib/utils";
@@ -20,7 +21,9 @@ import {
   FolderTree,
   Loader2,
   RefreshCw,
+  Search,
   Trash2,
+  Zap,
 } from "lucide-react";
 
 const PAGE_SIZE = 30;
@@ -152,6 +155,9 @@ export function WatchLaterPage() {
   const [selectedBvids, setSelectedBvids] = useState<Set<string>>(new Set());
   const [batchRemoving, setBatchRemoving] = useState(false);
   const [clearing, setClearing] = useState(false);
+  const [onlyCharge, setOnlyCharge] = useState(false);
+  const [searchInput, setSearchInput] = useState("");
+  const [keyword, setKeyword] = useState("");
 
   const [showCategories, setShowCategories] = useState(
     () => localStorage.getItem(SHOW_CATEGORIES_KEY) !== "0",
@@ -177,12 +183,41 @@ export function WatchLaterPage() {
     () => buildWatchLaterTree(tabVideos, categoryPaths),
     [tabVideos, categoryPaths],
   );
-  const videos = useMemo(
+  const categoryVideos = useMemo(
     () =>
       showCategories
         ? filterBySelection(tabVideos, idsByBvid, selection)
         : tabVideos,
     [showCategories, tabVideos, idsByBvid, selection],
+  );
+  const searchedVideos = useMemo(() => {
+    const kw = keyword.trim().toLowerCase();
+    if (!kw) return categoryVideos;
+    return categoryVideos.filter(
+      (item) =>
+        item.title.toLowerCase().includes(kw) ||
+        (item.owner?.name ?? "").toLowerCase().includes(kw) ||
+        item.bvid.toLowerCase().includes(kw),
+    );
+  }, [categoryVideos, keyword]);
+  const chargeFilterBvids = useMemo(
+    () => searchedVideos.map((item) => item.bvid),
+    [searchedVideos],
+  );
+  const {
+    chargeIds,
+    scanning: chargeScanning,
+    checked: chargeChecked,
+    total: chargeTotal,
+  } = useChargeOnlyFilter(chargeFilterBvids, onlyCharge);
+  const videos = useMemo(
+    () =>
+      onlyCharge
+        ? searchedVideos.filter(
+            (item) => Boolean(item.chargeBadge) || chargeIds.has(item.bvid),
+          )
+        : searchedVideos,
+    [onlyCharge, searchedVideos, chargeIds],
   );
 
   useEffect(() => {
@@ -266,6 +301,17 @@ export function WatchLaterPage() {
     setPage(1);
     setSelectedBvids(new Set());
   }, [selection]);
+
+  useEffect(() => {
+    setPage(1);
+    setSelectedBvids(new Set());
+  }, [onlyCharge, keyword]);
+
+  useEffect(() => {
+    setSearchInput("");
+    setKeyword("");
+    setOnlyCharge(false);
+  }, [tab]);
 
   useEffect(() => {
     if (selection.level === "all" || videos.length > 0 || classifying) return;
@@ -394,6 +440,22 @@ export function WatchLaterPage() {
             {tabVideos.length > 0 && (
               <Button
                 size="sm"
+                variant={onlyCharge ? "secondary" : "outline"}
+                className="gap-1"
+                title="只显示充电专属视频，方便优先看"
+                onClick={() => setOnlyCharge((prev) => !prev)}
+              >
+                <Zap className="h-4 w-4" />
+                {onlyCharge
+                  ? chargeScanning
+                    ? `识别充电 ${chargeChecked}/${chargeTotal}`
+                    : `仅充电 ${videos.length}`
+                  : "仅充电"}
+              </Button>
+            )}
+            {tabVideos.length > 0 && (
+              <Button
+                size="sm"
                 variant={showCategories ? "secondary" : "outline"}
                 className="gap-1"
                 title="按收藏夹同一套标准自动分类"
@@ -485,6 +547,41 @@ export function WatchLaterPage() {
             官方稍后再看已满 {TOVIEW_MAX} 个，再添加会自动进「本地」
           </p>
         )}
+        {tabVideos.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex min-w-[220px] flex-1 items-center gap-2 rounded-md border border-border bg-background px-2">
+              <Search className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+              <input
+                value={searchInput}
+                onChange={(event) => setSearchInput(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") setKeyword(searchInput.trim());
+                }}
+                placeholder="搜索标题 / UP / BV"
+                className="h-8 w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+              />
+              {searchInput ? (
+                <button
+                  type="button"
+                  className="shrink-0 text-xs text-muted-foreground"
+                  onClick={() => {
+                    setSearchInput("");
+                    setKeyword("");
+                  }}
+                >
+                  清除
+                </button>
+              ) : null}
+            </div>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => setKeyword(searchInput.trim())}
+            >
+              搜索
+            </Button>
+          </div>
+        )}
       </div>
 
       <div className="flex min-h-0 flex-1">
@@ -528,7 +625,13 @@ export function WatchLaterPage() {
                 </div>
               ) : tabVideos.length > 0 && videos.length === 0 ? (
                 <div className="flex flex-col items-center justify-center gap-3 py-16 text-sm text-muted-foreground">
-                  这个分类下暂时没有视频
+                  {onlyCharge
+                    ? chargeScanning
+                      ? "正在识别充电视频…"
+                      : "当前列表里没有充电视频"
+                    : keyword.trim()
+                      ? "没有匹配的稍后再看"
+                      : "这个分类下暂时没有视频"}
                 </div>
               ) : videos.length === 0 ? (
                 <div className="flex flex-col items-center justify-center gap-3 py-16 text-muted-foreground">
@@ -570,9 +673,13 @@ export function WatchLaterPage() {
               onPageChange={setPage}
               info={
                 <>
-                  {showCategories && selection.level !== "all"
-                    ? `本分类 ${videos.length} 个 · `
-                    : ""}
+                  {onlyCharge
+                    ? `充电 ${videos.length} 个 · `
+                    : keyword.trim()
+                      ? `搜索 ${videos.length} 个 · `
+                      : showCategories && selection.level !== "all"
+                        ? `本分类 ${videos.length} 个 · `
+                        : ""}
                   第 {page} / {totalPages} 页 · 本页 {pageVideos.length} 个
                 </>
               }

@@ -99,6 +99,9 @@ export function UpSpacePage() {
   const [showDynamics, setShowDynamics] = useState(true);
   const [showOpus, setShowOpus] = useState(false);
   const [showCollections, setShowCollections] = useState(false);
+  const [collectionTabCount, setCollectionTabCount] = useState<number | null>(
+    null,
+  );
   const [showCharge, setShowCharge] = useState(false);
 
   const showToast = useCallback((message: string) => {
@@ -273,6 +276,7 @@ export function UpSpacePage() {
     setShowDynamics(true);
     setShowOpus(false);
     setShowCollections(false);
+    setCollectionTabCount(null);
     setShowCharge(false);
 
     const cached = upSpaceCache.get(String(mid));
@@ -474,8 +478,9 @@ export function UpSpacePage() {
         const list = [
           ...collections.value.seasons,
           ...collections.value.series,
-        ];
+        ].map((item) => ({ ...item, ownerMid: item.ownerMid || mid }));
         setCollectionPreview(list);
+        setCollectionTabCount(list.length);
         if (list.length > 0) setShowCollections(true);
         if (list.some((item) => /充电|专属|upower/i.test(item.title))) {
           setShowCharge(true);
@@ -557,8 +562,9 @@ export function UpSpacePage() {
     if (showCollections)
       items.push({
         id: "collections",
+        // 页签数字含合集+系列；profile.seasonCount 只统计合集
         label: "合集",
-        count: profile?.seasonCount,
+        count: collectionTabCount ?? profile?.seasonCount,
       });
     if ((profile?.pugvCount ?? 0) > 0) {
       items.push({
@@ -569,7 +575,14 @@ export function UpSpacePage() {
     }
     if (showCharge) items.push({ id: "charge", label: "充电" });
     return items;
-  }, [profile, showCharge, showCollections, showDynamics, showOpus]);
+  }, [
+    collectionTabCount,
+    profile,
+    showCharge,
+    showCollections,
+    showDynamics,
+    showOpus,
+  ]);
 
   useEffect(() => {
     if (!spaceTabs.some((item) => item.id === tab)) setTab("home");

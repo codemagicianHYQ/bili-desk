@@ -351,6 +351,7 @@ export function MyCollectionsPanel({
                 nextPage,
               )
             : await window.biliDesk.bili.getSeriesArchives(
+                ownerMid,
                 collection.id,
                 nextPage,
               );

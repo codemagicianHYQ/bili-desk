@@ -400,6 +400,7 @@ export function registerBiliIpc(): void {
       page?: number,
       riskRetry?: "short" | "long",
       expectedCount?: number,
+      keyword?: string,
     ) =>
       biliApi.getFavResources(
         mediaId,
@@ -407,7 +408,36 @@ export function registerBiliIpc(): void {
         20,
         riskRetry === "long" ? "long" : "short",
         Number(expectedCount) || 0,
+        typeof keyword === "string" ? keyword : "",
       ),
+  );
+  handleIpc(
+    IPC.BILI_FAV_RESOURCES_ALL,
+    (_e, mediaId: number, keyword?: string) =>
+      biliApi.getAllFavResourcesInFolder(
+        mediaId,
+        undefined,
+        typeof keyword === "string" ? keyword : "",
+      ),
+  );
+  handleIpc(
+    IPC.BILI_FAV_RESOURCES_PULL,
+    (
+      _e,
+      mediaId: number,
+      options?: {
+        keyword?: string;
+        expectedCount?: number;
+        soft?: boolean;
+        seed?: import("@shared/types").FavResource[];
+      },
+    ) =>
+      biliApi.pullFavFolderResources(mediaId, {
+        keyword: typeof options?.keyword === "string" ? options.keyword : "",
+        expectedCount: Number(options?.expectedCount) || 0,
+        soft: options?.soft !== false,
+        seed: Array.isArray(options?.seed) ? options.seed : [],
+      }),
   );
   ipcMain.handle(
     IPC.BILI_FAV_RESOURCES_REMOVE,
@@ -878,8 +908,10 @@ export function registerBiliIpc(): void {
     (_e, mid: number, seasonId: number, page?: number) =>
       biliApi.getSeasonArchives(mid, seasonId, page),
   );
-  handleIpc(IPC.BILI_SERIES_ARCHIVES, (_e, seriesId: number, page?: number) =>
-    biliApi.getSeriesArchives(seriesId, page),
+  handleIpc(
+    IPC.BILI_SERIES_ARCHIVES,
+    (_e, mid: number, seriesId: number, page?: number) =>
+      biliApi.getSeriesArchives(mid, seriesId, page),
   );
   handleIpc(
     IPC.BILI_BANGUMI_FOLLOW,

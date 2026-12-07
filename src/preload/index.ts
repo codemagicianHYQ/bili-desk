@@ -453,6 +453,7 @@ const api = {
       page?: number,
       riskRetry?: "short" | "long",
       expectedCount?: number,
+      keyword?: string,
     ) =>
       ipcRenderer.invoke(
         IPC.BILI_FAV_RESOURCES,
@@ -460,7 +461,20 @@ const api = {
         page,
         riskRetry,
         expectedCount,
+        keyword,
       ),
+    getAllFavResourcesInFolder: (mediaId: number, keyword?: string) =>
+      ipcRenderer.invoke(IPC.BILI_FAV_RESOURCES_ALL, mediaId, keyword ?? ""),
+    pullFavFolderResources: (
+      mediaId: number,
+      options?: {
+        keyword?: string;
+        expectedCount?: number;
+        soft?: boolean;
+        seed?: import("@shared/types").FavResource[];
+      },
+    ) =>
+      ipcRenderer.invoke(IPC.BILI_FAV_RESOURCES_PULL, mediaId, options ?? {}),
     removeFavResources: (mediaId: number, aids: number[]) =>
       ipcRenderer.invoke(IPC.BILI_FAV_RESOURCES_REMOVE, mediaId, aids),
     moveFavResources: (
@@ -775,8 +789,8 @@ const api = {
       ipcRenderer.invoke(IPC.BILI_USER_COLLECTIONS, mid, page ?? 1),
     getSeasonArchives: (mid: number, seasonId: number, page?: number) =>
       ipcRenderer.invoke(IPC.BILI_SEASON_ARCHIVES, mid, seasonId, page ?? 1),
-    getSeriesArchives: (seriesId: number, page?: number) =>
-      ipcRenderer.invoke(IPC.BILI_SERIES_ARCHIVES, seriesId, page ?? 1),
+    getSeriesArchives: (mid: number, seriesId: number, page?: number) =>
+      ipcRenderer.invoke(IPC.BILI_SERIES_ARCHIVES, mid, seriesId, page ?? 1),
     getBangumiFollowList: (mid: number, type?: 1 | 2, page?: number) =>
       ipcRenderer.invoke(IPC.BILI_BANGUMI_FOLLOW, mid, type ?? 1, page ?? 1),
     getSubscribedCollections: (page?: number) =>

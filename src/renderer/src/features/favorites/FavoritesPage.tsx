@@ -30,6 +30,7 @@ import { Badge } from "@/components/ui/badge";
 import { BiliImage } from "@/components/ui/bili-image";
 import {
   ChargeCoverBadge,
+  useChargeOnlyFilter,
   useCoverChargeBadge,
 } from "@/components/video/charge-badge";
 import { Button } from "@/components/ui/button";
@@ -55,9 +56,21 @@ import {
   FolderInput,
   Loader2,
   Pencil,
+  Search,
   Sparkles,
   Trash2,
+  Zap,
 } from "lucide-react";
+
+function matchesFavKeyword(item: FavResource, keyword: string): boolean {
+  const kw = keyword.trim().toLowerCase();
+  if (!kw) return true;
+  return (
+    item.title.toLowerCase().includes(kw) ||
+    item.upper.name.toLowerCase().includes(kw) ||
+    item.bvid.toLowerCase().includes(kw)
+  );
+}
 
 function pickDefaultFavFolder(list: FavFolder[]): FavFolder | null {
   return (
@@ -291,6 +304,20 @@ export function FavoritesPage() {
   const [classifyProgress, setClassifyProgress] = useState(0);
 
   const [editing, setEditing] = useState(false);
+  const [onlyCharge, setOnlyCharge] = useState(false);
+  const [searchInput, setSearchInput] = useState("");
+  const [keyword, setKeyword] = useState("");
+  const keywordRef = useRef(keyword);
+  keywordRef.current = keyword;
+  const [folderPool, setFolderPool] = useState<FavResource[] | null>(null);
+  const [folderPoolLoading, setFolderPoolLoading] = useState(false);
+  const [folderPoolError, setFolderPoolError] = useState("");
+  const [folderPoolMeta, setFolderPoolMeta] = useState<{
+    mediaCount: number;
+    complete: boolean;
+    blocked: boolean;
+    message?: string;
+  } | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [removingId, setRemovingId] = useState<number | null>(null);
   const [batchRemoving, setBatchRemoving] = useState(false);
@@ -357,9 +384,18 @@ export function FavoritesPage() {
 
   const applyFolderListCache = (list: FolderListCache) => {
     folderLoadSeqRef.current += 1;
+    const expected =
+      foldersRef.current.find((folder) => folder.id === selectedFolder)
+        ?.mediaCount ?? 0;
+    // 旧缓存可能把「19 条且 hasMore=false」存死，导致夹里还有稿却不能下滑
+    const hasMore =
+      list.hasMore ||
+      (expected > 0 &&
+        list.resources.length > 0 &&
+        list.resources.length < expected);
     setResources(list.resources);
     setFolderPage(list.page);
-    setFolderHasMore(list.hasMore);
+    setFolderHasMore(hasMore);
     setFolderError("");
     setFolderLoading(false);
     setFolderLoadingMore(false);
@@ -397,18 +433,25 @@ export function FavoritesPage() {
       }
 
       try {
+        const searchKw = keywordRef.current.trim();
         let result = await window.biliDesk.bili.getFavResources(
           mediaId,
           page,
           "long",
           expected,
+          searchKw,
         );
         if (seq !== folderLoadSeqRef.current) return;
 
         const latestExpected =
           foldersRef.current.find((folder) => folder.id === mediaId)
             ?.mediaCount ?? expected;
-        if (!append && result.resources.length === 0 && latestExpected > 0) {
+        if (
+          !append &&
+          !searchKw &&
+          result.resources.length === 0 &&
+          latestExpected > 0
+        ) {
           useFavoritesStore.getState().clearFolderList(mediaId);
           setResources([]);
           setFolderPage(1);
@@ -419,22 +462,40 @@ export function FavoritesPage() {
           return;
         }
 
+        let mergedCount = 0;
         setResources((prev) => {
-          const next = append
+          const merged = append
             ? [...prev, ...result.resources]
             : result.resources;
-          // 空列表且夹里有稿：绝不写入缓存，否则下次点开会跳过请求、误显示「0 条」
-          if (!(next.length === 0 && latestExpected > 0)) {
+          const seen = new Set<number>();
+          const next: FavResource[] = [];
+          for (const item of merged) {
+            if (!item.id || seen.has(item.id)) continue;
+            seen.add(item.id);
+            next.push(item);
+          }
+          mergedCount = next.length;
+          // 本页不足 20、或 has_more 不可靠时，用官方 media_count 判断是否还有
+          const stillMore =
+            result.resources.length > 0 &&
+            (result.hasMore ||
+              (latestExpected > 0 && next.length < latestExpected));
+          // 搜索结果不写缓存；空列表且夹里有稿也不写，避免误显示「0 条」
+          if (!searchKw && !(next.length === 0 && latestExpected > 0)) {
             useFavoritesStore.getState().putFolderList(mediaId, {
               resources: next,
               page: result.page,
-              hasMore: result.hasMore,
+              hasMore: stillMore,
             });
           }
           return next;
         });
         setFolderPage(result.page);
-        setFolderHasMore(result.hasMore);
+        const stillMore =
+          result.resources.length > 0 &&
+          (result.hasMore ||
+            (latestExpected > 0 && mergedCount < latestExpected));
+        setFolderHasMore(stillMore);
       } catch (err) {
         if (seq !== folderLoadSeqRef.current) return;
         if (!append) setResources([]);
@@ -468,6 +529,11 @@ export function FavoritesPage() {
 
   useEffect(() => {
     if (sidebarMode !== "bilibili" || !selectedFolder) return;
+    const searchKw = keyword.trim();
+    if (searchKw) {
+      void loadFolderPage(selectedFolder, 1, false);
+      return;
+    }
     const expected =
       foldersRef.current.find((folder) => folder.id === selectedFolder)
         ?.mediaCount ?? 0;
@@ -482,7 +548,62 @@ export function FavoritesPage() {
       return;
     }
     void loadFolderPage(selectedFolder, 1, false);
-  }, [selectedFolder, sidebarMode, loadFolderPage]);
+  }, [selectedFolder, sidebarMode, loadFolderPage, keyword]);
+
+  // 「仅充电」：接上已加载列表继续拉，慢节流；412 软停不装成「扫完没有」
+  useEffect(() => {
+    if (!onlyCharge || isLocalMode || !selectedFolder) {
+      setFolderPool(null);
+      setFolderPoolLoading(false);
+      setFolderPoolError("");
+      setFolderPoolMeta(null);
+      return;
+    }
+    let cancelled = false;
+    setFolderPoolLoading(true);
+    setFolderPoolError("");
+    const expected =
+      foldersRef.current.find((folder) => folder.id === selectedFolder)
+        ?.mediaCount ?? 0;
+    const seed = !keyword.trim() && resources.length > 0 ? [...resources] : [];
+    void window.biliDesk.bili
+      .pullFavFolderResources(selectedFolder, {
+        keyword,
+        expectedCount: expected,
+        soft: true,
+        seed,
+      })
+      .then((result) => {
+        if (cancelled) return;
+        setFolderPool(result.resources);
+        setFolderPoolMeta({
+          mediaCount: result.mediaCount || expected,
+          complete: result.complete,
+          blocked: result.blocked,
+          message: result.message,
+        });
+        setFolderPoolLoading(false);
+        if (result.blocked) {
+          setFolderPoolError(
+            result.message || "请求被 B 站安全策略拦截，请等 2～3 分钟再试",
+          );
+        }
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setFolderPool([]);
+        setFolderPoolMeta(null);
+        setFolderPoolLoading(false);
+        setFolderPoolError(
+          extractIpcErrorMessage(err) || "整夹拉取失败，请稍后再试",
+        );
+      });
+    return () => {
+      cancelled = true;
+    };
+    // resources 只作启动时的 seed，不跟列表滚动反复重扫
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [onlyCharge, isLocalMode, selectedFolder, keyword]);
 
   useEffect(() => {
     if (refreshVersion === 0) return;
@@ -499,7 +620,18 @@ export function FavoritesPage() {
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
   }, [localSelection, sidebarMode]);
 
+  const resetListFilters = () => {
+    setSearchInput("");
+    setKeyword("");
+    setOnlyCharge(false);
+    setFolderPool(null);
+    setFolderPoolError("");
+    setFolderPoolMeta(null);
+    setFolderPoolLoading(false);
+  };
+
   const handleSidebarModeChange = (mode: SidebarMode) => {
+    resetListFilters();
     setSidebarMode(mode);
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
   };
@@ -514,6 +646,7 @@ export function FavoritesPage() {
       return;
     }
 
+    resetListFilters();
     const expected =
       foldersRef.current.find((folder) => folder.id === folderId)?.mediaCount ??
       0;
@@ -539,9 +672,54 @@ export function FavoritesPage() {
     );
   }, [assignments, isLocalMode, localSelection, tree]);
 
-  const displayItems = isLocalMode
-    ? localCategoryItems.slice(0, localVisibleCount)
-    : resources;
+  const localMatchedItems = useMemo(
+    () => localCategoryItems.filter((item) => matchesFavKeyword(item, keyword)),
+    [localCategoryItems, keyword],
+  );
+
+  // 仅充电时用整夹/整分类；普通浏览仍分页
+  const chargePoolItems = useMemo(() => {
+    if (!onlyCharge) return [] as FavResource[];
+    if (isLocalMode) return localMatchedItems;
+    return folderPool ?? [];
+  }, [onlyCharge, isLocalMode, localMatchedItems, folderPool]);
+
+  const baseDisplayItems = useMemo(() => {
+    if (onlyCharge) return chargePoolItems;
+    if (isLocalMode) return localMatchedItems.slice(0, localVisibleCount);
+    return resources;
+  }, [
+    onlyCharge,
+    chargePoolItems,
+    isLocalMode,
+    localMatchedItems,
+    localVisibleCount,
+    resources,
+  ]);
+
+  const chargeFilterBvids = useMemo(
+    () => chargePoolItems.map((item) => item.bvid),
+    [chargePoolItems],
+  );
+  const {
+    chargeIds,
+    scanning: chargeScanning,
+    checked: chargeChecked,
+    total: chargeTotal,
+  } = useChargeOnlyFilter(
+    chargeFilterBvids,
+    onlyCharge && !folderPoolLoading && chargePoolItems.length > 0,
+  );
+  const displayItems = useMemo(() => {
+    if (!onlyCharge) return baseDisplayItems;
+    return baseDisplayItems.filter(
+      (item) => Boolean(item.chargeBadge) || chargeIds.has(item.bvid),
+    );
+  }, [onlyCharge, baseDisplayItems, chargeIds]);
+
+  const applySearch = () => {
+    setKeyword(searchInput.trim());
+  };
 
   const loadMoreFolder = useCallback(async () => {
     if (
@@ -549,7 +727,8 @@ export function FavoritesPage() {
       !folderHasMore ||
       folderLoadingMore ||
       folderLoading ||
-      isLocalMode
+      isLocalMode ||
+      onlyCharge
     )
       return;
     await loadFolderPage(selectedFolder, folderPage + 1, true);
@@ -559,20 +738,25 @@ export function FavoritesPage() {
     folderLoadingMore,
     folderLoading,
     isLocalMode,
+    onlyCharge,
     loadFolderPage,
     folderPage,
   ]);
 
   const loadMoreLocal = useCallback(() => {
-    if (localVisibleCount >= localCategoryItems.length) return;
+    if (onlyCharge) return;
+    if (localVisibleCount >= localMatchedItems.length) return;
     setLocalVisibleCount((prev) =>
-      Math.min(prev + LOCAL_PAGE_SIZE, localCategoryItems.length),
+      Math.min(prev + LOCAL_PAGE_SIZE, localMatchedItems.length),
     );
-  }, [localVisibleCount, localCategoryItems.length]);
+  }, [onlyCharge, localVisibleCount, localMatchedItems.length]);
 
-  const hasMore = isLocalMode
-    ? localVisibleCount < localCategoryItems.length
-    : folderHasMore;
+  const hasMore =
+    onlyCharge || folderPoolLoading
+      ? false
+      : isLocalMode
+        ? localVisibleCount < localMatchedItems.length
+        : folderHasMore;
   const loadingMore = isLocalMode ? false : folderLoadingMore;
 
   useEffect(() => {
@@ -1301,134 +1485,222 @@ export function FavoritesPage() {
       </div>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2.5">
-          <p className="text-xs text-muted-foreground">
-            {isLocalMode ? (
-              <>
-                本地分类
-                {localSelection.level !== "all" && " · 已筛选"}
-                ：共 {localCategoryItems.length} 个视频
-                {localCategoryItems.length > 0 &&
-                  `，已显示 ${displayItems.length} 个`}
-              </>
-            ) : (
-              <>
-                B 站收藏夹「{selectedFolderInfo?.title ?? "..."}」：已加载{" "}
-                {resources.length}
-                {selectedFolderInfo
-                  ? ` / ${selectedFolderInfo.mediaCount}`
-                  : ""}{" "}
-                个视频
-              </>
-            )}
-          </p>
+        <div className="space-y-2 border-b border-border px-4 py-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex min-w-[220px] flex-1 items-center gap-2 rounded-md border border-border bg-background px-2">
+              <Search className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+              <input
+                value={searchInput}
+                onChange={(event) => setSearchInput(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") applySearch();
+                }}
+                placeholder={
+                  isLocalMode
+                    ? "搜索本地分类标题 / UP / BV"
+                    : "搜索本收藏夹标题 / UP"
+                }
+                className="h-8 w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+              />
+              {searchInput ? (
+                <button
+                  type="button"
+                  className="shrink-0 text-xs text-muted-foreground"
+                  onClick={() => {
+                    setSearchInput("");
+                    setKeyword("");
+                  }}
+                >
+                  清除
+                </button>
+              ) : null}
+            </div>
+            <Button size="sm" variant="secondary" onClick={applySearch}>
+              搜索
+            </Button>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-muted-foreground">
+              {isLocalMode ? (
+                <>
+                  本地分类
+                  {localSelection.level !== "all" && " · 已筛选"}
+                  {keyword.trim() && " · 已搜索"}
+                  {onlyCharge && " · 仅充电"}
+                  ：共 {localMatchedItems.length} 个视频
+                  {localMatchedItems.length > 0 &&
+                    `，已显示 ${displayItems.length} 个`}
+                </>
+              ) : (
+                <>
+                  B 站收藏夹「{selectedFolderInfo?.title ?? "..."}」
+                  {keyword.trim() ? " · 搜索中" : ""}
+                  {onlyCharge ? (
+                    folderPoolLoading ? (
+                      <>：正在拉取整夹（接续已加载，稍慢防风控）…</>
+                    ) : (
+                      <>
+                        ：列表 {folderPool?.length ?? 0}
+                        {folderPoolMeta?.mediaCount
+                          ? ` / 官方 ${folderPoolMeta.mediaCount}`
+                          : selectedFolderInfo
+                            ? ` / 官方 ${selectedFolderInfo.mediaCount}`
+                            : ""}{" "}
+                        · 充电 {displayItems.length}
+                        {folderPoolMeta?.blocked
+                          ? " · 被风控打断"
+                          : folderPoolMeta && !folderPoolMeta.complete
+                            ? " · 可能未拉全"
+                            : ""}
+                        {chargeScanning
+                          ? `（识别 ${chargeChecked}/${chargeTotal}）`
+                          : ""}
+                      </>
+                    )
+                  ) : (
+                    <>
+                      ：已加载 {resources.length}
+                      {selectedFolderInfo
+                        ? ` / ${selectedFolderInfo.mediaCount}`
+                        : ""}{" "}
+                      个视频
+                    </>
+                  )}
+                </>
+              )}
+            </p>
 
-          {!isLocalMode && selectedFolderInfo && (
             <div className="flex flex-wrap items-center gap-1.5">
-              <Button
-                size="sm"
-                variant="outline"
-                className="gap-1"
-                disabled={batchBusy || cleanLoading || editing}
-                onClick={() => {
-                  setFolderNotice("");
-                  setEditFolder(selectedFolderInfo);
-                }}
-              >
-                <Pencil className="h-3.5 w-3.5" />
-                编辑信息
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                className="gap-1"
-                disabled={batchBusy || cleanLoading || editing}
-                onClick={() => {
-                  setFolderNotice("");
-                  setCleanFolder(selectedFolderInfo);
-                }}
-              >
-                <Eraser className="h-3.5 w-3.5" />
-                清除已失效
-              </Button>
-              {resources.length > 0 &&
-                (editing ? (
-                  <>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={batchBusy}
-                      onClick={selectAllLoaded}
-                    >
-                      全选已加载
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={batchBusy || selectedIds.size === 0}
-                      onClick={clearSelection}
-                    >
-                      取消选择
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="gap-1"
-                      disabled={batchBusy || selectedIds.size === 0}
-                      onClick={() => {
-                        setMoveError("");
-                        setMoveOpen(true);
-                      }}
-                    >
-                      {batchMoving ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      ) : (
-                        <FolderInput className="h-3.5 w-3.5" />
-                      )}
-                      移动
-                      {selectedIds.size > 0 ? ` (${selectedIds.size})` : ""}
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="gap-1 border-red-500/30 text-red-400 hover:bg-red-500/15"
-                      disabled={batchBusy || selectedIds.size === 0}
-                      onClick={() => setBatchConfirmOpen(true)}
-                    >
-                      {batchRemoving ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      ) : (
-                        <Trash2 className="h-3.5 w-3.5" />
-                      )}
-                      移除
-                      {selectedIds.size > 0 ? ` (${selectedIds.size})` : ""}
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      disabled={batchBusy}
-                      onClick={() => {
-                        setEditing(false);
-                        clearSelection();
-                      }}
-                    >
-                      完成
-                    </Button>
-                  </>
-                ) : (
+              {(isLocalMode
+                ? localCategoryItems.length > 0
+                : (selectedFolderInfo?.mediaCount ?? 0) > 0 ||
+                  resources.length > 0) && (
+                <Button
+                  size="sm"
+                  variant={onlyCharge ? "secondary" : "outline"}
+                  className="gap-1"
+                  disabled={folderPoolLoading}
+                  title="扫描整个收藏夹/分类，筛出充电专属"
+                  onClick={() => setOnlyCharge((prev) => !prev)}
+                >
+                  <Zap className="h-3.5 w-3.5" />
+                  {onlyCharge
+                    ? folderPoolLoading
+                      ? "拉取整夹…"
+                      : chargeScanning
+                        ? `识别 ${chargeChecked}/${chargeTotal}`
+                        : `仅充电 ${displayItems.length}`
+                    : "仅充电"}
+                </Button>
+              )}
+              {!isLocalMode && selectedFolderInfo && (
+                <>
                   <Button
                     size="sm"
                     variant="outline"
+                    className="gap-1"
+                    disabled={batchBusy || cleanLoading || editing}
                     onClick={() => {
-                      setEditing(true);
-                      setActionError("");
+                      setFolderNotice("");
+                      setEditFolder(selectedFolderInfo);
                     }}
                   >
-                    批量管理
+                    <Pencil className="h-3.5 w-3.5" />
+                    编辑信息
                   </Button>
-                ))}
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="gap-1"
+                    disabled={batchBusy || cleanLoading || editing}
+                    onClick={() => {
+                      setFolderNotice("");
+                      setCleanFolder(selectedFolderInfo);
+                    }}
+                  >
+                    <Eraser className="h-3.5 w-3.5" />
+                    清除已失效
+                  </Button>
+                  {resources.length > 0 &&
+                    (editing ? (
+                      <>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={batchBusy}
+                          onClick={selectAllLoaded}
+                        >
+                          全选已加载
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={batchBusy || selectedIds.size === 0}
+                          onClick={clearSelection}
+                        >
+                          取消选择
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="gap-1"
+                          disabled={batchBusy || selectedIds.size === 0}
+                          onClick={() => {
+                            setMoveError("");
+                            setMoveOpen(true);
+                          }}
+                        >
+                          {batchMoving ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <FolderInput className="h-3.5 w-3.5" />
+                          )}
+                          移动
+                          {selectedIds.size > 0 ? ` (${selectedIds.size})` : ""}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="gap-1 border-red-500/30 text-red-400 hover:bg-red-500/15"
+                          disabled={batchBusy || selectedIds.size === 0}
+                          onClick={() => setBatchConfirmOpen(true)}
+                        >
+                          {batchRemoving ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Trash2 className="h-3.5 w-3.5" />
+                          )}
+                          移除
+                          {selectedIds.size > 0 ? ` (${selectedIds.size})` : ""}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          disabled={batchBusy}
+                          onClick={() => {
+                            setEditing(false);
+                            clearSelection();
+                          }}
+                        >
+                          完成
+                        </Button>
+                      </>
+                    ) : (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          setEditing(true);
+                          setActionError("");
+                        }}
+                      >
+                        批量管理
+                      </Button>
+                    ))}
+                </>
+              )}
             </div>
-          )}
+          </div>
         </div>
 
         {folderNotice && !actionError && (
@@ -1472,8 +1744,40 @@ export function FavoritesPage() {
                 />
               ))}
 
-              {displayItems.length === 0 &&
-                (isLocalMode ? (
+              {folderPoolLoading && (
+                <p className="col-span-full flex items-center justify-center gap-2 py-8 text-sm text-muted-foreground">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  正在拉取整夹以便筛充电
+                  {selectedFolderInfo
+                    ? `（约 ${selectedFolderInfo.mediaCount} 个）`
+                    : ""}
+                  …
+                </p>
+              )}
+              {folderPoolError && (
+                <p className="col-span-full py-4 text-center text-sm text-red-400">
+                  {folderPoolError}
+                </p>
+              )}
+              {!folderPoolLoading &&
+                !folderPoolError &&
+                folderPoolMeta?.message &&
+                onlyCharge && (
+                  <p className="col-span-full py-2 text-center text-xs text-muted-foreground">
+                    {folderPoolMeta.message}
+                  </p>
+                )}
+              {!folderPoolLoading &&
+                displayItems.length === 0 &&
+                (onlyCharge && (baseDisplayItems.length > 0 || folderPool) ? (
+                  <p className="col-span-full py-8 text-center text-sm text-muted-foreground">
+                    {folderPoolMeta?.blocked
+                      ? "整夹未拉完（风控），无法确认有没有充电视频。请等 2～3 分钟再点「仅充电」"
+                      : chargeScanning
+                        ? "正在识别充电视频…"
+                        : "整夹扫描完成，没有充电视频"}
+                  </p>
+                ) : isLocalMode ? (
                   <p className="col-span-full py-8 text-center text-sm text-muted-foreground">
                     {assignments.length === 0
                       ? "暂无本地分类数据，请先点击「智能分类全部收藏」"

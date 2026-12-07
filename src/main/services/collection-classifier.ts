@@ -146,7 +146,7 @@ async function fetchSample(
   const page =
     item.kind === "season"
       ? await biliApi.getFavSeasonArchives(item.id, 1, 20)
-      : await biliApi.getSeriesArchives(item.id, 1);
+      : await biliApi.getSeriesArchives(item.ownerMid ?? 0, item.id, 1);
   return {
     titles: page.videos.map((video) => video.title).filter(Boolean),
     bvids: page.videos.map((video) => video.bvid).filter(Boolean),
