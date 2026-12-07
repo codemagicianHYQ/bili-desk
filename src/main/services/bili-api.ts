@@ -3353,31 +3353,54 @@ class BiliApiService {
     };
   }
 
+  /**
+   * 点踩只有 App 接口；网页版没有对应能力。
+   * App 参数：dislike=0 点踩，dislike=1 取消点踩（和布尔语义相反）。
+   */
   async dislikeVideo(aid: number, dislike: boolean): Promise<void> {
-    const csrf = getCsrf();
-    if (!csrf) throw new Error("请先登录后再点踩");
-    const body = new URLSearchParams({
-      aid: String(aid),
-      dislike: dislike ? "1" : "0",
-      csrf,
-    });
-    const res = await this.client.post(
-      "/x/web-interface/archive/dislike",
-      body,
-      {
+    const accessKey = appStore.get("accessToken");
+    if (!accessKey) {
+      throw new Error("点踩需要 App 登录态，请退出后重新扫码登录再试");
+    }
+    if (!aid) throw new Error("缺少视频 aid，无法点踩");
+
+    const body = this.toFormBody(
+      this.buildTvSignedParams({
+        access_key: accessKey,
+        aid,
+        // App：0=点踩，1=取消点踩
+        dislike: dislike ? 0 : 1,
+        mobi_app: "android",
+        platform: "android",
+        build: 1,
+      }),
+    );
+
+    const urls = [
+      "https://app.biliapi.net/x/v2/view/dislike",
+      "https://app.bilibili.com/x/v2/view/dislike",
+    ];
+    let lastError = "点踩失败";
+    for (const url of urls) {
+      const res = await axios.post(url, body, {
         headers: {
+          ...defaultHeaders(),
           "Content-Type": "application/x-www-form-urlencoded",
+          Cookie: getCookieString(),
           Referer: "https://www.bilibili.com/",
         },
+        timeout: 15000,
         validateStatus: () => true,
-      },
-    );
-    if (res.status === 412 || res.data?.code === -412) {
-      throw new Error("请求被 B 站安全策略拦截，请稍后重试");
+      });
+      if (res.status === 412 || res.data?.code === -412) {
+        throw new Error("请求被 B 站安全策略拦截，请稍后重试");
+      }
+      if (res.data?.code === 0) return;
+      // 65005 取消踩失败（未点踩）、65007 已踩过：按幂等成功处理
+      if (res.data?.code === 65005 || res.data?.code === 65007) return;
+      lastError = formatBiliApiError(res.data, "点踩失败");
     }
-    if (res.data?.code !== 0) {
-      throw new Error(formatBiliApiError(res.data, "点踩失败"));
-    }
+    throw new Error(lastError);
   }
 
   async likeVideo(aid: number, like: boolean): Promise<void> {
