@@ -114,6 +114,7 @@ function FavVideoCard({
   roomy = false,
   onToggleSelect,
   onRemove,
+  removeTitle = "从当前收藏夹移除",
 }: {
   item: FavResource;
   editing: boolean;
@@ -123,6 +124,7 @@ function FavVideoCard({
   roomy?: boolean;
   onToggleSelect: () => void;
   onRemove: () => void;
+  removeTitle?: string;
 }) {
   const coverSize = roomy ? "h-24 w-[10.5rem]" : "h-16 w-28";
   const chargeBadge = useCoverChargeBadge(item.bvid);
@@ -229,7 +231,7 @@ function FavVideoCard({
       ) : (
         <button
           type="button"
-          title="从当前收藏夹移除"
+          title={removeTitle}
           disabled={removing}
           onClick={(event) => {
             event.preventDefault();
@@ -813,20 +815,57 @@ export function FavoritesPage() {
     [refreshFolderMeta, selectedFolder],
   );
 
+  const removeFromLocalAndBili = useCallback(
+    async (items: FavResource[]) => {
+      if (items.length === 0) return;
+      const folderDelta: Record<number, number> = {};
+      for (const item of items) {
+        const aid = item.id;
+        if (!aid) continue;
+        const folders = await window.biliDesk.bili.getVideoFavFolders(aid);
+        const delIds = folders
+          .filter((folder) => folder.collected)
+          .map((folder) => folder.id);
+        if (delIds.length > 0) {
+          await window.biliDesk.bili.setVideoFavFolders(aid, [], delIds);
+          for (const folderId of delIds) {
+            folderDelta[folderId] = (folderDelta[folderId] ?? 0) - 1;
+            useFavoritesStore
+              .getState()
+              .removeItemsFromFolderList(folderId, [aid]);
+          }
+        }
+      }
+      await window.biliDesk.taxonomy.removeFavoriteAssignments(
+        items.map((item) => item.id),
+      );
+      invalidateTaxonomy();
+      await ensureTaxonomy({ force: true });
+      if (Object.keys(folderDelta).length > 0) {
+        await refreshFolderMeta(folderDelta);
+      }
+    },
+    [ensureTaxonomy, invalidateTaxonomy, refreshFolderMeta],
+  );
+
   const handleQuickRemove = useCallback(
     async (item: FavResource) => {
-      if (!selectedFolder || isLocalMode) return;
       setRemovingId(item.id);
       setActionError("");
       try {
-        await removeFromFolder([item.id]);
+        if (isLocalMode) {
+          await removeFromLocalAndBili([item]);
+        } else {
+          if (!selectedFolder) return;
+          await removeFromFolder([item.id]);
+        }
       } catch (err) {
         setActionError(formatFolderError(err));
       } finally {
         setRemovingId(null);
       }
     },
-    [isLocalMode, removeFromFolder, selectedFolder],
+    [isLocalMode, removeFromFolder, removeFromLocalAndBili, selectedFolder],
   );
 
   const handleBatchRemove = useCallback(async () => {
@@ -1741,6 +1780,9 @@ export function FavoritesPage() {
                   }
                   onToggleSelect={() => toggleSelect(item.id)}
                   onRemove={() => void handleQuickRemove(item)}
+                  removeTitle={
+                    isLocalMode ? "取消收藏（同步 B 站）" : "从当前收藏夹移除"
+                  }
                 />
               ))}
 

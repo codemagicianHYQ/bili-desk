@@ -231,6 +231,7 @@ export const IPC = {
   TAXONOMY_L3_CREATE: "taxonomy:l3-create",
   TAXONOMY_CATEGORY_UPDATE: "taxonomy:category-update",
   TAXONOMY_FAV_ASSIGNMENTS: "taxonomy:fav-assignments",
+  TAXONOMY_FAV_ASSIGNMENTS_REMOVE: "taxonomy:fav-assignments-remove",
   TAXONOMY_FAV_CLASSIFY_ALL: "taxonomy:fav-classify-all",
   TAXONOMY_FAV_CLASSIFY_RESUME: "taxonomy:fav-classify-resume",
   TAXONOMY_FAV_CLASSIFY_FOLDER: "taxonomy:fav-classify-folder",

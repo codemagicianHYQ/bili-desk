@@ -955,6 +955,8 @@ const api = {
       ipcRenderer.invoke(IPC.TAXONOMY_CATEGORY_UPDATE, level, id, name),
     getFavoriteAssignments: () =>
       ipcRenderer.invoke(IPC.TAXONOMY_FAV_ASSIGNMENTS),
+    removeFavoriteAssignments: (mediaIds: number[]) =>
+      ipcRenderer.invoke(IPC.TAXONOMY_FAV_ASSIGNMENTS_REMOVE, mediaIds),
     classifyAllFavorites: () =>
       ipcRenderer.invoke(IPC.TAXONOMY_FAV_CLASSIFY_ALL),
     getFavClassifyResume: () =>

@@ -576,6 +576,23 @@ export class TaxonomyRepository {
     return removed;
   }
 
+  /** 从本地分类映射里删掉指定稿件（取消收藏后同步） */
+  removeFavoriteAssignments(mediaIds: number[]): number {
+    const ids = new Set(mediaIds.filter((id) => id > 0));
+    if (ids.size === 0) return 0;
+    const data = getDbData();
+    const before = data.favoriteItemMap.length;
+    data.favoriteItemMap = data.favoriteItemMap.filter(
+      (item) => !ids.has(item.mediaId),
+    );
+    const removed = before - data.favoriteItemMap.length;
+    if (removed > 0) {
+      saveDb(data);
+      this.repairTaxonomy();
+    }
+    return removed;
+  }
+
   getFavoriteAssignments(): FavoriteItemAssignment[] {
     this.repairTaxonomy();
     return getDbData().favoriteItemMap;

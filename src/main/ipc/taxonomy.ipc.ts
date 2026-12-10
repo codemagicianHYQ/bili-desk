@@ -35,6 +35,13 @@ export function registerTaxonomyIpc(): void {
   ipcMain.handle(IPC.TAXONOMY_FAV_ASSIGNMENTS, () =>
     taxonomyRepo.getFavoriteAssignments(),
   );
+  ipcMain.handle(
+    IPC.TAXONOMY_FAV_ASSIGNMENTS_REMOVE,
+    (_e, mediaIds: number[]) =>
+      taxonomyRepo.removeFavoriteAssignments(
+        Array.isArray(mediaIds) ? mediaIds.map(Number) : [],
+      ),
+  );
   ipcMain.handle(IPC.TAXONOMY_FAV_CLASSIFY_ALL, () => {
     const taskId = favClassifyEngine.startClassifyAll();
     return { taskId };
