@@ -26,6 +26,8 @@ interface CategoryTreeProps {
   ) => void;
   allLabel?: string;
   allCount?: number;
+  /** 传入后显示「未分组」（含 0） */
+  uncategorizedCount?: number;
   showCollapseAll?: boolean;
 }
 
@@ -85,7 +87,7 @@ function CategoryRow({
             <Folder className="h-4 w-4 shrink-0" />
           ))}
         <span className="truncate">{name}</span>
-        {count != null && count > 0 && (
+        {count != null && (
           <span className="ml-auto shrink-0 text-xs text-muted-foreground">
             {count}
           </span>
@@ -115,6 +117,7 @@ export function CategoryTree({
   onRename,
   allLabel = "全部收藏",
   allCount,
+  uncategorizedCount,
   showCollapseAll = false,
 }: CategoryTreeProps) {
   const [expandedL1, setExpandedL1] = useState<Set<number>>(
@@ -162,6 +165,16 @@ export function CategoryTree({
         depth={0}
         onClick={() => onSelect({ level: "all", id: null })}
       />
+
+      {uncategorizedCount != null && (
+        <CategoryRow
+          name="未分组"
+          count={uncategorizedCount}
+          active={isActive("uncategorized", null)}
+          depth={0}
+          onClick={() => onSelect({ level: "uncategorized", id: null })}
+        />
+      )}
 
       {showCollapseAll && tree.length > 0 && (
         <button

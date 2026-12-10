@@ -18,14 +18,20 @@ import {
 } from "@/stores/favorites-store";
 import {
   assignmentToFavResource,
+  countUncategorizedAssignments,
   enrichTreeWithCounts,
   filterAssignmentsByCategory,
+  treeForLocalSidebar,
 } from "@shared/utils/local-category";
 import { CategoryTree } from "@/components/taxonomy/CategoryTree";
 import { CreateFavFolderControl } from "@/components/favorites/CreateFavFolderControl";
 import { EditFavFolderDialog } from "@/components/favorites/EditFavFolderDialog";
 import { FavFolderGroupedNav } from "@/components/favorites/FavFolderGroupedNav";
 import { FavMoveDialog } from "@/components/favorites/FavMoveDialog";
+import {
+  LocalCategoryAssignDialog,
+  type LocalCategoryPick,
+} from "@/components/favorites/LocalCategoryAssignDialog";
 import { Badge } from "@/components/ui/badge";
 import { BiliImage } from "@/components/ui/bili-image";
 import {
@@ -342,8 +348,10 @@ export function FavoritesPage() {
   const mergeDupKickRef = useRef(false);
   const classifyingRef = useRef(false);
   const [moveOpen, setMoveOpen] = useState(false);
+  const [localAssignOpen, setLocalAssignOpen] = useState(false);
   const [actionError, setActionError] = useState("");
   const [moveError, setMoveError] = useState("");
+  const [localAssignError, setLocalAssignError] = useState("");
   const [editFolder, setEditFolder] = useState<FavFolder | null>(null);
   const [cleanFolder, setCleanFolder] = useState<FavFolder | null>(null);
   const [cleanLoading, setCleanLoading] = useState(false);
@@ -666,6 +674,14 @@ export function FavoritesPage() {
     () => enrichTreeWithCounts(tree, assignments),
     [tree, assignments],
   );
+  const localSidebarTree = useMemo(
+    () => treeForLocalSidebar(treeWithCounts),
+    [treeWithCounts],
+  );
+  const localUncategorizedCount = useMemo(
+    () => countUncategorizedAssignments(assignments, tree),
+    [assignments, tree],
+  );
 
   const localCategoryItems = useMemo(() => {
     if (!isLocalMode) return [];
@@ -815,50 +831,49 @@ export function FavoritesPage() {
     [refreshFolderMeta, selectedFolder],
   );
 
-  const removeFromLocalAndBili = useCallback(
-    async (items: FavResource[]) => {
-      if (items.length === 0) return;
-      const folderDelta: Record<number, number> = {};
-      for (const item of items) {
-        const aid = item.id;
-        if (!aid) continue;
+  const removeFromLocalAndBili = useCallback(async (items: FavResource[]) => {
+    if (items.length === 0) return;
+    const aids = items.map((item) => item.id).filter((id) => id > 0);
+    // 先本地消失，体感对齐 B 站收藏夹删除；后台再同步官方
+    useFavoritesStore.getState().removeAssignmentsByMediaIds(aids);
+
+    const folderDelta: Record<number, number> = {};
+    await Promise.all(
+      aids.map(async (aid) => {
         const folders = await window.biliDesk.bili.getVideoFavFolders(aid);
         const delIds = folders
           .filter((folder) => folder.collected)
           .map((folder) => folder.id);
-        if (delIds.length > 0) {
-          await window.biliDesk.bili.setVideoFavFolders(aid, [], delIds);
-          for (const folderId of delIds) {
-            folderDelta[folderId] = (folderDelta[folderId] ?? 0) - 1;
-            useFavoritesStore
-              .getState()
-              .removeItemsFromFolderList(folderId, [aid]);
-          }
+        if (delIds.length === 0) return;
+        await window.biliDesk.bili.setVideoFavFolders(aid, [], delIds);
+        for (const folderId of delIds) {
+          folderDelta[folderId] = (folderDelta[folderId] ?? 0) - 1;
+          useFavoritesStore
+            .getState()
+            .removeItemsFromFolderList(folderId, [aid]);
         }
-      }
-      await window.biliDesk.taxonomy.removeFavoriteAssignments(
-        items.map((item) => item.id),
-      );
-      invalidateTaxonomy();
-      await ensureTaxonomy({ force: true });
-      if (Object.keys(folderDelta).length > 0) {
-        await refreshFolderMeta(folderDelta);
-      }
-    },
-    [ensureTaxonomy, invalidateTaxonomy, refreshFolderMeta],
-  );
+      }),
+    );
+    await window.biliDesk.taxonomy.removeFavoriteAssignments(aids);
+    if (Object.keys(folderDelta).length > 0) {
+      useFavoritesStore.getState().patchFolderCounts(folderDelta);
+    }
+  }, []);
 
   const handleQuickRemove = useCallback(
     async (item: FavResource) => {
-      setRemovingId(item.id);
       setActionError("");
+      if (isLocalMode) {
+        // 乐观删除已在 removeFromLocalAndBili 里完成，不挡 UI
+        void removeFromLocalAndBili([item]).catch((err) => {
+          setActionError(formatFolderError(err));
+        });
+        return;
+      }
+      if (!selectedFolder) return;
+      setRemovingId(item.id);
       try {
-        if (isLocalMode) {
-          await removeFromLocalAndBili([item]);
-        } else {
-          if (!selectedFolder) return;
-          await removeFromFolder([item.id]);
-        }
+        await removeFromFolder([item.id]);
       } catch (err) {
         setActionError(formatFolderError(err));
       } finally {
@@ -869,18 +884,67 @@ export function FavoritesPage() {
   );
 
   const handleBatchRemove = useCallback(async () => {
-    if (!selectedFolder || selectedIds.size === 0) return;
+    if (selectedIds.size === 0) return;
     setBatchRemoving(true);
     setActionError("");
     try {
-      await removeFromFolder([...selectedIds]);
+      if (isLocalMode) {
+        const items = localMatchedItems.filter((item) =>
+          selectedIds.has(item.id),
+        );
+        await removeFromLocalAndBili(items);
+      } else {
+        if (!selectedFolder) return;
+        await removeFromFolder([...selectedIds]);
+      }
+      setSelectedIds(new Set());
       setBatchConfirmOpen(false);
+      setEditing(false);
     } catch (err) {
       setActionError(formatFolderError(err));
     } finally {
       setBatchRemoving(false);
     }
-  }, [removeFromFolder, selectedFolder, selectedIds]);
+  }, [
+    isLocalMode,
+    localMatchedItems,
+    removeFromFolder,
+    removeFromLocalAndBili,
+    selectedFolder,
+    selectedIds,
+  ]);
+
+  const handleLocalBatchAssign = useCallback(
+    async (pick: LocalCategoryPick) => {
+      if (selectedIds.size === 0 || pick.categoryL1Id <= 0) return;
+      setBatchMoving(true);
+      setLocalAssignError("");
+      setActionError("");
+      try {
+        const ids = [...selectedIds];
+        useFavoritesStore.getState().patchAssignmentsCategories(ids, {
+          categoryL1Id: pick.categoryL1Id,
+          categoryL2Id: pick.categoryL2Id,
+          categoryL3Id: pick.categoryL3Id,
+        });
+        await window.biliDesk.taxonomy.reassignFavoriteCategories(ids, {
+          categoryL1Id: pick.categoryL1Id,
+          categoryL2Id: pick.categoryL2Id,
+          categoryL3Id: pick.categoryL3Id,
+        });
+        setSelectedIds(new Set());
+        setLocalAssignOpen(false);
+        setEditing(false);
+        setFolderNotice(`已改本地分类为「${pick.label}」（未改 B 站官方夹）`);
+      } catch (err) {
+        setLocalAssignError(formatFolderError(err));
+        await ensureTaxonomy({ force: true });
+      } finally {
+        setBatchMoving(false);
+      }
+    },
+    [ensureTaxonomy, selectedIds],
+  );
 
   const handleBatchMove = useCallback(
     async (targetFolderId: number) => {
@@ -928,7 +992,8 @@ export function FavoritesPage() {
   };
 
   const selectAllLoaded = () => {
-    setSelectedIds(new Set(resources.map((item) => item.id)));
+    const pool = isLocalMode ? localMatchedItems : resources;
+    setSelectedIds(new Set(pool.map((item) => item.id)));
   };
 
   const clearSelection = () => setSelectedIds(new Set());
@@ -936,42 +1001,48 @@ export function FavoritesPage() {
   const waitForFavTask = (taskId: number) =>
     new Promise<string>((resolve, reject) => {
       if (classifyPollRef.current) clearInterval(classifyPollRef.current);
-      const poll = setInterval(() => {
-        void (async () => {
-          try {
-            const task =
-              await window.biliDesk.taxonomy.getFavTaskStatus(taskId);
-            if (!task) return;
+      let settled = false;
+      const tick = async () => {
+        if (settled) return;
+        try {
+          const task = await window.biliDesk.taxonomy.getFavTaskStatus(taskId);
+          if (!task || settled) return;
 
-            setClassifyMessage(task.message);
-            setClassifyProgress(task.progress);
-            classifyProgressRef.current = task.progress;
+          setClassifyMessage(task.message);
+          setClassifyProgress(task.progress);
+          classifyProgressRef.current = task.progress;
 
-            if (task.status === "done" || task.status === "failed") {
-              clearInterval(poll);
-              if (classifyPollRef.current === poll) {
-                classifyPollRef.current = null;
-              }
-              if (task.status === "failed") {
-                reject(new Error(task.message));
-              } else {
-                resolve(task.message ?? "");
-              }
-            }
-          } catch (err) {
-            clearInterval(poll);
-            if (classifyPollRef.current === poll) {
+          if (task.status === "done" || task.status === "failed") {
+            settled = true;
+            if (classifyPollRef.current) {
+              clearInterval(classifyPollRef.current);
               classifyPollRef.current = null;
             }
-            reject(err);
+            if (task.status === "failed") {
+              reject(new Error(task.message));
+            } else {
+              resolve(task.message ?? "");
+            }
           }
-        })();
-      }, 1000);
+        } catch (err) {
+          settled = true;
+          if (classifyPollRef.current) {
+            clearInterval(classifyPollRef.current);
+            classifyPollRef.current = null;
+          }
+          reject(err);
+        }
+      };
+      void tick();
+      const poll = setInterval(() => {
+        void tick();
+      }, 500);
       classifyPollRef.current = poll;
     });
 
-  const handleClassifyAll = async (
-    options: { attachTaskId?: number; resumeHint?: string } = {},
+  const runLocalClassifyTask = async (
+    start: () => Promise<number>,
+    options: { resumeHint?: string; intervalMs?: number } = {},
   ) => {
     if (classifyingRef.current) return;
     classifyingRef.current = true;
@@ -986,11 +1057,9 @@ export function FavoritesPage() {
       reloadedAtProgress = classifyProgressRef.current;
       invalidateTaxonomy();
       void reloadTaxonomy();
-    }, 20_000);
+    }, options.intervalMs ?? 20_000);
     try {
-      const taskId =
-        options.attachTaskId ??
-        (await window.biliDesk.taxonomy.classifyAllFavorites()).taskId;
+      const taskId = await start();
       await waitForFavTask(taskId);
       invalidateTaxonomy();
       await reloadTaxonomy();
@@ -1014,6 +1083,29 @@ export function FavoritesPage() {
       classifyingRef.current = false;
       setClassifying(false);
     }
+  };
+
+  const handleClassifyAll = async (
+    options: { attachTaskId?: number; resumeHint?: string } = {},
+  ) => {
+    await runLocalClassifyTask(
+      async () =>
+        options.attachTaskId ??
+        (await window.biliDesk.taxonomy.classifyAllFavorites()).taskId,
+      { resumeHint: options.resumeHint },
+    );
+  };
+
+  const handleClassifyUngrouped = async () => {
+    await runLocalClassifyTask(
+      async () =>
+        (await window.biliDesk.taxonomy.classifyUngroupedFavorites()).taskId,
+      {
+        resumeHint: "正在分类未分组...",
+        // 本地重判很快，中途别反复整树重载抢主进程
+        intervalMs: 60_000,
+      },
+    );
   };
 
   const classifyResumeCheckedRef = useRef(false);
@@ -1409,30 +1501,64 @@ export function FavoritesPage() {
         <div className="space-y-2 border-b border-border p-3">
           <p className="text-xs text-muted-foreground">
             {isLocalMode
-              ? "按标题打分归类，只在本地记录、不改 B 站收藏夹；被风控打断后再点会接着上次继续"
+              ? "按标题打分归类，只在本地记录、不改 B 站收藏夹。「仅未分组」只重判未分组；「全部」会拉齐官方收藏并重判。"
               : "一条一条看标题就搬走，不再攒一批。本轮最多约 40 条，中间会停几秒。请不要连点。官方「其他」夹仍会并进 default 后删除。"}
           </p>
-          <Button
-            type="button"
-            size="sm"
-            variant="secondary"
-            className="w-full gap-1.5"
-            disabled={classifying}
-            onClick={() => {
-              if (isLocalMode) {
-                void handleClassifyAll();
-                return;
-              }
-              setOrganizeConfirmOpen(true);
-            }}
-          >
-            {classifying ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <Sparkles className="h-3.5 w-3.5" />
-            )}
-            {isLocalMode ? "智能分类全部收藏" : "智能整理（一条一条搬）"}
-          </Button>
+          {isLocalMode ? (
+            <div className="grid grid-cols-2 gap-1.5">
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                className="gap-1.5"
+                disabled={classifying || localUncategorizedCount === 0}
+                title={
+                  localUncategorizedCount === 0
+                    ? "没有未分组视频"
+                    : `重判 ${localUncategorizedCount} 条未分组`
+                }
+                onClick={() => void handleClassifyUngrouped()}
+              >
+                {classifying ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Sparkles className="h-3.5 w-3.5" />
+                )}
+                仅未分组
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                className="gap-1.5"
+                disabled={classifying}
+                onClick={() => void handleClassifyAll()}
+              >
+                {classifying ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Sparkles className="h-3.5 w-3.5" />
+                )}
+                全部收藏
+              </Button>
+            </div>
+          ) : (
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              className="w-full gap-1.5"
+              disabled={classifying}
+              onClick={() => setOrganizeConfirmOpen(true)}
+            >
+              {classifying ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Sparkles className="h-3.5 w-3.5" />
+              )}
+              智能整理（一条一条搬）
+            </Button>
+          )}
           {classifyMessage && (
             <p className="whitespace-pre-line text-xs text-muted-foreground first-line:font-medium first-line:text-foreground">
               {classifyMessage}
@@ -1513,10 +1639,12 @@ export function FavoritesPage() {
             </div>
           ) : (
             <CategoryTree
-              tree={treeWithCounts}
+              tree={localSidebarTree}
               selection={localSelection}
               onSelect={setLocalSelection}
               onRename={(level, id, name) => void handleRename(level, id, name)}
+              allCount={assignments.length}
+              uncategorizedCount={localUncategorizedCount}
               showCollapseAll
             />
           )}
@@ -1660,84 +1788,107 @@ export function FavoritesPage() {
                     <Eraser className="h-3.5 w-3.5" />
                     清除已失效
                   </Button>
-                  {resources.length > 0 &&
-                    (editing ? (
-                      <>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={batchBusy}
-                          onClick={selectAllLoaded}
-                        >
-                          全选已加载
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={batchBusy || selectedIds.size === 0}
-                          onClick={clearSelection}
-                        >
-                          取消选择
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="gap-1"
-                          disabled={batchBusy || selectedIds.size === 0}
-                          onClick={() => {
-                            setMoveError("");
-                            setMoveOpen(true);
-                          }}
-                        >
-                          {batchMoving ? (
-                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                          ) : (
-                            <FolderInput className="h-3.5 w-3.5" />
-                          )}
-                          移动
-                          {selectedIds.size > 0 ? ` (${selectedIds.size})` : ""}
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="gap-1 border-red-500/30 text-red-400 hover:bg-red-500/15"
-                          disabled={batchBusy || selectedIds.size === 0}
-                          onClick={() => setBatchConfirmOpen(true)}
-                        >
-                          {batchRemoving ? (
-                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                          ) : (
-                            <Trash2 className="h-3.5 w-3.5" />
-                          )}
-                          移除
-                          {selectedIds.size > 0 ? ` (${selectedIds.size})` : ""}
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          disabled={batchBusy}
-                          onClick={() => {
-                            setEditing(false);
-                            clearSelection();
-                          }}
-                        >
-                          完成
-                        </Button>
-                      </>
+                </>
+              )}
+              {(isLocalMode
+                ? localMatchedItems.length > 0
+                : resources.length > 0) &&
+                (editing ? (
+                  <>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={batchBusy}
+                      onClick={selectAllLoaded}
+                    >
+                      {isLocalMode ? "全选当前分类" : "全选已加载"}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={batchBusy || selectedIds.size === 0}
+                      onClick={clearSelection}
+                    >
+                      取消选择
+                    </Button>
+                    {isLocalMode ? (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="gap-1"
+                        disabled={batchBusy || selectedIds.size === 0}
+                        onClick={() => {
+                          setLocalAssignError("");
+                          setLocalAssignOpen(true);
+                        }}
+                      >
+                        {batchMoving ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <FolderInput className="h-3.5 w-3.5" />
+                        )}
+                        改本地分类
+                        {selectedIds.size > 0 ? ` (${selectedIds.size})` : ""}
+                      </Button>
                     ) : (
                       <Button
                         size="sm"
                         variant="outline"
+                        className="gap-1"
+                        disabled={batchBusy || selectedIds.size === 0}
                         onClick={() => {
-                          setEditing(true);
-                          setActionError("");
+                          setMoveError("");
+                          setMoveOpen(true);
                         }}
                       >
-                        批量管理
+                        {batchMoving ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <FolderInput className="h-3.5 w-3.5" />
+                        )}
+                        移动
+                        {selectedIds.size > 0 ? ` (${selectedIds.size})` : ""}
                       </Button>
-                    ))}
-                </>
-              )}
+                    )}
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="gap-1 border-red-500/30 text-red-400 hover:bg-red-500/15"
+                      disabled={batchBusy || selectedIds.size === 0}
+                      onClick={() => setBatchConfirmOpen(true)}
+                    >
+                      {batchRemoving ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Trash2 className="h-3.5 w-3.5" />
+                      )}
+                      {isLocalMode ? "取消收藏" : "移除"}
+                      {selectedIds.size > 0 ? ` (${selectedIds.size})` : ""}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={batchBusy}
+                      onClick={() => {
+                        setEditing(false);
+                        clearSelection();
+                      }}
+                    >
+                      完成
+                    </Button>
+                  </>
+                ) : (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setEditing(true);
+                      setActionError("");
+                    }}
+                  >
+                    批量管理
+                  </Button>
+                ))}
             </div>
           </div>
         </div>
@@ -1772,7 +1923,7 @@ export function FavoritesPage() {
                   roomy={favGridColumns <= 2}
                   key={`${item.id}-${item.bvid}`}
                   item={item}
-                  editing={!isLocalMode && editing}
+                  editing={editing}
                   selected={selectedIds.has(item.id)}
                   removing={removingId === item.id}
                   showFollowedBadge={
@@ -1823,7 +1974,9 @@ export function FavoritesPage() {
                   <p className="col-span-full py-8 text-center text-sm text-muted-foreground">
                     {assignments.length === 0
                       ? "暂无本地分类数据，请先点击「智能分类全部收藏」"
-                      : "该分类下暂无视频"}
+                      : localSelection.level === "uncategorized"
+                        ? "没有未分组视频，都已经归进具体分类了"
+                        : "该分类下暂无视频"}
                   </p>
                 ) : folderMediaCount === 0 ? (
                   <p className="col-span-full py-8 text-center text-sm text-muted-foreground">
@@ -1878,9 +2031,17 @@ export function FavoritesPage() {
 
       <ConfirmDialog
         open={batchConfirmOpen}
-        title={`移除 ${selectedIds.size} 个视频？`}
-        description="将从当前 B 站收藏夹中移除所选视频，不会删除稿件本身。此操作与官方账号同步。"
-        confirmLabel="确认移除"
+        title={
+          isLocalMode
+            ? `取消收藏 ${selectedIds.size} 个视频？`
+            : `移除 ${selectedIds.size} 个视频？`
+        }
+        description={
+          isLocalMode
+            ? "会从 B 站全部相关收藏夹取消收藏，并删掉本地分类记录。稿件本身不会删。"
+            : "将从当前 B 站收藏夹中移除所选视频，不会删除稿件本身。此操作与官方账号同步。"
+        }
+        confirmLabel={isLocalMode ? "确认取消收藏" : "确认移除"}
         destructive
         loading={batchRemoving}
         onConfirm={() => void handleBatchRemove()}
@@ -1936,7 +2097,7 @@ export function FavoritesPage() {
         onClose={() => setEditFolder(null)}
       />
 
-      {selectedFolder != null && (
+      {selectedFolder != null && !isLocalMode && (
         <FavMoveDialog
           open={moveOpen}
           folders={folders}
@@ -1950,6 +2111,18 @@ export function FavoritesPage() {
           }}
         />
       )}
+
+      <LocalCategoryAssignDialog
+        open={localAssignOpen}
+        tree={treeWithCounts}
+        selectedCount={selectedIds.size}
+        loading={batchMoving}
+        error={localAssignError}
+        onConfirm={(pick) => void handleLocalBatchAssign(pick)}
+        onClose={() => {
+          if (!batchMoving) setLocalAssignOpen(false);
+        }}
+      />
     </div>
   );
 }

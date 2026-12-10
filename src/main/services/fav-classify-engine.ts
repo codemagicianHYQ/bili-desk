@@ -251,6 +251,17 @@ export class FavClassifyEngine {
     return task.id;
   }
 
+  /** 只重判本地「未分组」（含兜底「其他」），不拉 B 站、不动已归好的类 */
+  startClassifyUngrouped(): number {
+    if (this.classifyAllTaskId != null) return this.classifyAllTaskId;
+    const task = taxonomyRepo.createTask("fav_classification_ungrouped");
+    this.classifyAllTaskId = task.id;
+    void this.runClassifyUngrouped(task.id).finally(() => {
+      if (this.classifyAllTaskId === task.id) this.classifyAllTaskId = null;
+    });
+    return task.id;
+  }
+
   getClassifyAllResume(): FavClassifyResumeInfo {
     const run = peekFavClassifyRun();
     return {
@@ -434,6 +445,64 @@ export class FavClassifyEngine {
         status: "failed",
         progress: 100,
         message: `${reason}${partial}`,
+      });
+    }
+  }
+
+  private async runClassifyUngrouped(taskId: number): Promise<void> {
+    const report = createTaskReporter(taskId);
+
+    try {
+      taxonomyRepo.ensureExtendedFavTaxonomy();
+      report({
+        status: "running",
+        progress: 2,
+        message: "正在读取未分组视频...",
+      });
+      await new Promise<void>((resolve) => setImmediate(resolve));
+
+      const items = taxonomyRepo.getUncategorizedFavoriteResources();
+      if (items.length === 0) {
+        report({
+          status: "done",
+          progress: 100,
+          message: "没有未分组视频需要分类",
+        });
+        return;
+      }
+
+      report({
+        status: "running",
+        progress: 5,
+        message: `仅未分组：准备分类 ${items.length} 条...`,
+      });
+      await new Promise<void>((resolve) => setImmediate(resolve));
+
+      const total = await classifyFavoriteItemsAsync(
+        items,
+        (done, totalCount) => {
+          report({
+            progress: Math.round(5 + (done / totalCount) * 90),
+            message: `仅未分组：正在分类 ${done}/${totalCount}...`,
+          });
+        },
+        { resetCategories: false },
+      );
+
+      const left = taxonomyRepo.getUncategorizedFavoriteResources().length;
+      report({
+        status: "done",
+        progress: 100,
+        message:
+          left > 0
+            ? `已重判 ${total} 条未分组；仍有 ${left} 条分不进具体类（留在未分组）`
+            : `已重判 ${total} 条未分组，全部归进具体分类`,
+      });
+    } catch (error) {
+      report({
+        status: "failed",
+        progress: 100,
+        message: formatFavTaskError(error, "未分组分类失败"),
       });
     }
   }

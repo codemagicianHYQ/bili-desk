@@ -2679,7 +2679,16 @@ export interface BiliDeskApi {
     ) => Promise<void>;
     getFavoriteAssignments: () => Promise<FavoriteItemAssignment[]>;
     removeFavoriteAssignments: (mediaIds: number[]) => Promise<number>;
+    reassignFavoriteCategories: (
+      mediaIds: number[],
+      category: {
+        categoryL1Id: number;
+        categoryL2Id: number | null;
+        categoryL3Id: number | null;
+      },
+    ) => Promise<number>;
     classifyAllFavorites: () => Promise<{ taskId: number }>;
+    classifyUngroupedFavorites: () => Promise<{ taskId: number }>;
     getFavClassifyResume: () => Promise<FavClassifyResumeInfo>;
     classifyFolderFavorites: (mediaId: number) => Promise<{ taskId: number }>;
     organizeBiliFavorites: (

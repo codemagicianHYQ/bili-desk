@@ -42,8 +42,38 @@ export function registerTaxonomyIpc(): void {
         Array.isArray(mediaIds) ? mediaIds.map(Number) : [],
       ),
   );
+  ipcMain.handle(
+    IPC.TAXONOMY_FAV_ASSIGNMENTS_REASSIGN,
+    (
+      _e,
+      mediaIds: number[],
+      category: {
+        categoryL1Id: number;
+        categoryL2Id: number | null;
+        categoryL3Id: number | null;
+      },
+    ) =>
+      taxonomyRepo.reassignFavoriteCategories(
+        Array.isArray(mediaIds) ? mediaIds.map(Number) : [],
+        {
+          categoryL1Id: Number(category?.categoryL1Id) || 0,
+          categoryL2Id:
+            category?.categoryL2Id == null
+              ? null
+              : Number(category.categoryL2Id) || null,
+          categoryL3Id:
+            category?.categoryL3Id == null
+              ? null
+              : Number(category.categoryL3Id) || null,
+        },
+      ),
+  );
   ipcMain.handle(IPC.TAXONOMY_FAV_CLASSIFY_ALL, () => {
     const taskId = favClassifyEngine.startClassifyAll();
+    return { taskId };
+  });
+  ipcMain.handle(IPC.TAXONOMY_FAV_CLASSIFY_UNGROUPED, () => {
+    const taskId = favClassifyEngine.startClassifyUngrouped();
     return { taskId };
   });
   ipcMain.handle(IPC.TAXONOMY_FAV_CLASSIFY_FOLDER, (_e, mediaId: number) => {

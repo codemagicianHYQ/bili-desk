@@ -6,6 +6,7 @@ import type {
   CategoryTreeNode,
   ClassificationTask,
   FavoriteItemAssignment,
+  FavResource,
   UpGroup,
   UpGroupSelection,
   UpGroupTreeNode,
@@ -530,17 +531,33 @@ export class TaxonomyRepository {
           categoryL2Id: number | null;
           categoryL3Id: number | null;
         }>,
+        options?: { repair?: boolean },
       ) => {
-        if (pendingL2.length > 0) data.categoryL2.push(...pendingL2);
-        if (pendingL3.length > 0) data.categoryL3.push(...pendingL3);
+        if (pendingL2.length > 0) {
+          data.categoryL2.push(...pendingL2);
+          pendingL2.length = 0;
+        }
+        if (pendingL3.length > 0) {
+          data.categoryL3.push(...pendingL3);
+          pendingL3.length = 0;
+        }
 
-        const replaceIds = new Set(assignments.map((item) => item.mediaId));
-        data.favoriteItemMap = data.favoriteItemMap.filter(
-          (item) => !replaceIds.has(item.mediaId),
+        const byMediaId = new Map(
+          data.favoriteItemMap.map((item) => [item.mediaId, item]),
         );
-
         for (const input of assignments) {
-          data.favoriteItemMap.push({
+          const existing = byMediaId.get(input.mediaId);
+          if (existing) {
+            existing.title = input.title;
+            existing.cover = input.cover ?? existing.cover ?? "";
+            existing.upperName = input.upperName ?? existing.upperName ?? "";
+            existing.duration = input.duration ?? existing.duration ?? 0;
+            existing.categoryL1Id = input.categoryL1Id;
+            existing.categoryL2Id = input.categoryL2Id;
+            existing.categoryL3Id = input.categoryL3Id;
+            continue;
+          }
+          const created: FavoriteItemAssignment = {
             id: nextId(data, "favMap"),
             mediaId: input.mediaId,
             avid: input.avid,
@@ -552,11 +569,13 @@ export class TaxonomyRepository {
             categoryL1Id: input.categoryL1Id,
             categoryL2Id: input.categoryL2Id,
             categoryL3Id: input.categoryL3Id,
-          });
+          };
+          data.favoriteItemMap.push(created);
+          byMediaId.set(input.mediaId, created);
         }
 
         saveDb(data);
-        this.repairTaxonomy();
+        if (options?.repair !== false) this.repairTaxonomy();
       },
     };
   }
@@ -574,6 +593,33 @@ export class TaxonomyRepository {
       this.repairTaxonomy();
     }
     return removed;
+  }
+
+  /** 批量改本地类目（不碰 B 站官方收藏夹） */
+  reassignFavoriteCategories(
+    mediaIds: number[],
+    category: {
+      categoryL1Id: number;
+      categoryL2Id: number | null;
+      categoryL3Id: number | null;
+    },
+  ): number {
+    const ids = [...new Set(mediaIds.filter((id) => id > 0))];
+    if (ids.length === 0) return 0;
+    const data = getDbData();
+    let changed = 0;
+    for (const item of data.favoriteItemMap) {
+      if (!ids.includes(item.mediaId)) continue;
+      item.categoryL1Id = category.categoryL1Id;
+      item.categoryL2Id = category.categoryL2Id;
+      item.categoryL3Id = category.categoryL3Id;
+      changed += 1;
+    }
+    if (changed > 0) {
+      saveDb(data);
+      this.repairTaxonomy();
+    }
+    return changed;
   }
 
   /** 从本地分类映射里删掉指定稿件（取消收藏后同步） */
@@ -594,8 +640,33 @@ export class TaxonomyRepository {
   }
 
   getFavoriteAssignments(): FavoriteItemAssignment[] {
-    this.repairTaxonomy();
+    // 读路径不跑 repair：全量扫描会卡住主进程，分类时 IPC 轮询也会被堵住
     return getDbData().favoriteItemMap;
+  }
+
+  /** 本地「未分组」：无类目，或落在兜底「其他」 */
+  getUncategorizedFavoriteResources(): FavResource[] {
+    const data = getDbData();
+    const dumpL1Ids = new Set(
+      data.categoryL1
+        .filter((item) => item.name.trim() === "其他")
+        .map((item) => item.id),
+    );
+    return data.favoriteItemMap
+      .filter((item) => {
+        if (!item.categoryL1Id && !item.categoryL2Id && !item.categoryL3Id) {
+          return true;
+        }
+        return item.categoryL1Id != null && dumpL1Ids.has(item.categoryL1Id);
+      })
+      .map((item) => ({
+        id: item.mediaId,
+        bvid: item.bvid,
+        title: item.title,
+        cover: item.cover ?? "",
+        upper: { mid: 0, name: item.upperName ?? "" },
+        duration: item.duration ?? 0,
+      }));
   }
 
   repairTaxonomy(): void {
@@ -688,15 +759,19 @@ export class TaxonomyRepository {
       l3ByL1Name.set(key, bucket);
     }
 
+    const l3Usage = new Map<number, number>();
+    for (const item of data.favoriteItemMap) {
+      if (item.categoryL3Id == null) continue;
+      l3Usage.set(item.categoryL3Id, (l3Usage.get(item.categoryL3Id) ?? 0) + 1);
+    }
+
     const crossL3Remap = new Map<number, number>();
     for (const group of l3ByL1Name.values()) {
       if (group.length <= 1) continue;
       const ranked = group
         .map((l3) => ({
           l3,
-          count: data.favoriteItemMap.filter(
-            (item) => item.categoryL3Id === l3.id,
-          ).length,
+          count: l3Usage.get(l3.id) ?? 0,
         }))
         .sort((a, b) => b.count - a.count || a.l3.id - b.l3.id);
       const keep = ranked[0].l3;
@@ -719,9 +794,11 @@ export class TaxonomyRepository {
       );
     }
 
+    const l3ById = new Map(data.categoryL3.map((l3) => [l3.id, l3]));
+    const l2ById = new Map(data.categoryL2.map((l2) => [l2.id, l2]));
     for (const item of data.favoriteItemMap) {
       if (item.categoryL3Id == null) continue;
-      const l3 = data.categoryL3.find((c) => c.id === item.categoryL3Id);
+      const l3 = l3ById.get(item.categoryL3Id);
       if (!l3) {
         item.categoryL3Id = null;
         changed = true;
@@ -731,7 +808,7 @@ export class TaxonomyRepository {
         item.categoryL2Id = l3.categoryL2Id;
         changed = true;
       }
-      const l2 = data.categoryL2.find((c) => c.id === l3.categoryL2Id);
+      const l2 = l2ById.get(l3.categoryL2Id);
       if (l2 && item.categoryL1Id !== l2.categoryL1Id) {
         item.categoryL1Id = l2.categoryL1Id;
         changed = true;
@@ -825,12 +902,19 @@ export class TaxonomyRepository {
 
     const assignment = this.getAssignmentByMediaId(mediaId);
     if (selection.level === "uncategorized") {
-      return (
-        !assignment ||
-        (!assignment.categoryL1Id &&
-          !assignment.categoryL2Id &&
-          !assignment.categoryL3Id)
+      if (!assignment) return true;
+      if (
+        !assignment.categoryL1Id &&
+        !assignment.categoryL2Id &&
+        !assignment.categoryL3Id
+      ) {
+        return true;
+      }
+      if (!assignment.categoryL1Id) return true;
+      const l1 = getDbData().categoryL1.find(
+        (item) => item.id === assignment.categoryL1Id,
       );
+      return (l1?.name ?? "").trim() === "其他";
     }
     if (!assignment) return false;
 
@@ -919,7 +1003,22 @@ export class TaxonomyRepository {
           (counts[`l3:${item.categoryL3Id}`] ?? 0) + 1;
     }
 
-    counts.uncategorized = counts.all;
+    let uncategorized = 0;
+    for (const item of data.favoriteItemMap) {
+      if (!item.categoryL1Id && !item.categoryL2Id && !item.categoryL3Id) {
+        uncategorized += 1;
+        continue;
+      }
+      if (!item.categoryL1Id) {
+        uncategorized += 1;
+        continue;
+      }
+      const l1 = data.categoryL1.find(
+        (entry) => entry.id === item.categoryL1Id,
+      );
+      if ((l1?.name ?? "").trim() === "其他") uncategorized += 1;
+    }
+    counts.uncategorized = uncategorized;
     return counts;
   }
 

@@ -957,8 +957,23 @@ const api = {
       ipcRenderer.invoke(IPC.TAXONOMY_FAV_ASSIGNMENTS),
     removeFavoriteAssignments: (mediaIds: number[]) =>
       ipcRenderer.invoke(IPC.TAXONOMY_FAV_ASSIGNMENTS_REMOVE, mediaIds),
+    reassignFavoriteCategories: (
+      mediaIds: number[],
+      category: {
+        categoryL1Id: number;
+        categoryL2Id: number | null;
+        categoryL3Id: number | null;
+      },
+    ) =>
+      ipcRenderer.invoke(
+        IPC.TAXONOMY_FAV_ASSIGNMENTS_REASSIGN,
+        mediaIds,
+        category,
+      ),
     classifyAllFavorites: () =>
       ipcRenderer.invoke(IPC.TAXONOMY_FAV_CLASSIFY_ALL),
+    classifyUngroupedFavorites: () =>
+      ipcRenderer.invoke(IPC.TAXONOMY_FAV_CLASSIFY_UNGROUPED),
     getFavClassifyResume: () =>
       ipcRenderer.invoke(IPC.TAXONOMY_FAV_CLASSIFY_RESUME),
     classifyFolderFavorites: (mediaId: number) =>

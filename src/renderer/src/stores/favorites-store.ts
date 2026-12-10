@@ -34,6 +34,16 @@ interface FavoritesState {
   getFolderList: (mediaId: number) => FolderListCache | undefined;
   putFolderList: (mediaId: number, list: FolderListCache) => void;
   removeItemsFromFolderList: (mediaId: number, aids: number[]) => void;
+  /** 本地分类乐观删除，避免每次删完都整树重载 */
+  removeAssignmentsByMediaIds: (mediaIds: number[]) => void;
+  patchAssignmentsCategories: (
+    mediaIds: number[],
+    category: {
+      categoryL1Id: number;
+      categoryL2Id: number | null;
+      categoryL3Id: number | null;
+    },
+  ) => void;
   clearFolderList: (mediaId: number) => void;
   clearFolderLists: () => void;
 }
@@ -172,6 +182,33 @@ export const useFavoritesStore = create<FavoritesState>((set, get) => ({
       ...current,
       resources: current.resources.filter((item) => !removed.has(item.id)),
     });
+  },
+
+  removeAssignmentsByMediaIds: (mediaIds) => {
+    const removed = new Set(mediaIds.filter((id) => id > 0));
+    if (removed.size === 0) return;
+    set((state) => ({
+      assignments: state.assignments.filter(
+        (item) => !removed.has(item.mediaId),
+      ),
+    }));
+  },
+
+  patchAssignmentsCategories: (mediaIds, category) => {
+    const ids = new Set(mediaIds.filter((id) => id > 0));
+    if (ids.size === 0) return;
+    set((state) => ({
+      assignments: state.assignments.map((item) =>
+        ids.has(item.mediaId)
+          ? {
+              ...item,
+              categoryL1Id: category.categoryL1Id,
+              categoryL2Id: category.categoryL2Id,
+              categoryL3Id: category.categoryL3Id,
+            }
+          : item,
+      ),
+    }));
   },
 
   clearFolderList: (mediaId) => {

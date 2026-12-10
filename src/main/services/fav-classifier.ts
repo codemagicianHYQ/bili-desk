@@ -246,7 +246,7 @@ const TITLE_RULES: ScoredRule[] = [
       k("数据结构|算法导论|算法题", 38),
       k("动态规划|\\bdp\\b.*题|贪心|二分查找|图论|二叉树|链表反转", 34),
       k("\\bacm\\b|算法竞赛|编程竞赛", 32),
-      k("\\b算法\\b", 22),
+      k("算法(?!思维)", 22),
     ],
     exclude: /数学竞赛|电竞|游戏竞赛|知识竞赛/i,
   },
@@ -368,11 +368,11 @@ const TITLE_RULES: ScoredRule[] = [
         24,
       ),
       k("手写|底层原理|源码剖析|重构|调试|\\bdebug\\b|全栈|架构师", 22),
-      k("\\b代码\\b|软件开发|技术分享|开发者", 20),
+      k("代码|软件开发|技术分享|开发者", 20),
       k("\\bvscode\\b|visual studio code|\\bcursor\\b", 22),
       k("黑马程序员|尚硅谷|狂神说", 22),
       k("\\bgit\\b|\\bgithub\\b|gitlab|开源项目", 18),
-      k("\\b计算机\\b", 18),
+      k("计算机(?!视觉)", 18),
       k("命令行|批处理|\\bpowershell\\b|\\bcmd\\b|windows终端", 22),
       k("\\bppt\\b|excel|\\bwps\\b|办公软件|翻译软件|效率工具", 20),
       k("环境搭建|开发环境|实战项目|技术教程", 16),
@@ -387,7 +387,7 @@ const TITLE_RULES: ScoredRule[] = [
     keywords: [
       k("计算机考研|408", 44),
       k("考研|肖秀荣|张宇|汤家凤|王道考研", 36),
-      k("\\b政治\\b(?=.*(考研|肖秀荣))|(考研).*政治", 32),
+      k("政治(?=.*(考研|肖秀荣))|(考研).*政治", 32),
     ],
   },
   {
@@ -420,13 +420,13 @@ const TITLE_RULES: ScoredRule[] = [
     l2: "数学",
     keywords: [
       k("微积分|线性代数|概率论|高等数学|考研数学", 36),
-      k("\\b数学\\b", 18),
+      k("数学", 18),
     ],
   },
   {
     l1: "学习",
     l2: "面试",
-    keywords: [k("八股|求职|校招|社招|简历优化", 32), k("\\b面试\\b", 22)],
+    keywords: [k("八股|求职|校招|社招|简历优化", 32), k("面试", 22)],
     exclude: /前端|后端|java|vue|react|算法|leetcode|力扣/i,
   },
   {
@@ -442,9 +442,11 @@ const TITLE_RULES: ScoredRule[] = [
     l2: "游戏",
     keywords: [
       k("原神|王者荣耀|塞尔达|黑神话|\\bminecraft\\b|\\bsteam\\b", 36),
-      k("\\b电竞\\b|\\b游戏\\b", 20),
+      k("独立游戏|解谜游戏|主机游戏|手游|联机|实况|通关|攻略|mod", 28),
+      k("\\bgta\\b|魔兽争霸|魔兽rpg|英雄联盟|\\blol\\b|\\bblg\\b|电竞", 26),
+      k("游戏", 18),
     ],
-    exclude: /游戏开发|游戏引擎|unity|unreal|godot|cocos|ue5|编程/i,
+    exclude: /游戏开发|游戏引擎|unity|unreal|godot|cocos|ue5|编程教程|源码/i,
   },
   {
     l1: "娱乐",
@@ -452,7 +454,8 @@ const TITLE_RULES: ScoredRule[] = [
     keywords: [
       k("电影|电视剧|影评|追剧|番剧|动漫|二次元", 28),
       k("导演|演员|小品|春晚|电影人", 24),
-      k("\\b动画\\b", 16),
+      k("直播回放|切片|名场面", 20),
+      k("动画(?!制作|教程)", 16),
     ],
   },
   {
@@ -548,11 +551,31 @@ const TITLE_RULES: ScoredRule[] = [
     keywords: [k("procreate|板绘|数字绘画|ipad绘画|插画教程", 26)],
     exclude: /编程|代码|开发教程/i,
   },
+  {
+    l1: "计算机",
+    l2: "设计工具",
+    keywords: [
+      k("\\bblender\\b|\\bspine\\b|\\brive\\b|像素画|像素风", 36),
+      k("图形\\s*api|图形api|opengl|vulkan|直接x|\\bdx12\\b", 32),
+      k("动画制作|动画是怎么做|特效教程|骨骼动画|体素", 28),
+    ],
+    exclude: /原神|王者|实况通关|全关卡/i,
+  },
+  {
+    l1: "生活",
+    l2: "社会人文",
+    keywords: [
+      k("\\bmbti\\b|\\bintj\\b|\\binfj\\b|\\bentp\\b|人格测试", 34),
+      k("两性|恋爱|情感|对象|配得感|雌竞|男女", 28),
+      k("道德感|心气|福气|人际关系", 22),
+    ],
+    exclude: /编程|算法|java|vue|react/i,
+  },
 ];
 
 const MIN_CS_SCORE = 8;
-/** 非计算机方向略放宽，避免「社会人文」这类词不够硬就进其他 */
-const MIN_OTHER_SCORE = 12;
+/** 非计算机方向略放宽；中文词不能靠 \\b，阈值够用即可 */
+const MIN_OTHER_SCORE = 10;
 
 function ruleScore(title: string, rule: ScoredRule): number {
   if (rule.exclude) {
@@ -724,27 +747,34 @@ function fallbackCategory(
   text: string,
 ): { l1: string; l2?: string; l3?: string } | null {
   if (
-    /哲学|人文|女权|时评|访谈|社会议题|精气神|祛魅|社交|心理|mcn|自媒体/.test(
+    /哲学|人文|女权|时评|访谈|社会议题|精气神|祛魅|社交|心理|mcn|自媒体|mbti|intj|两性|恋爱|情感|配得感|雌竞/.test(
       text,
     )
   ) {
     return { l1: "生活", l2: "社会人文" };
   }
   if (
-    /编程|写代码|源码|开发教程|软件工程|环境搭建|命令行|批处理|powershell|windows|从零.*(开发|编程)|第\d+讲.*(java|vue|react|python|算法)/.test(
+    /编程|写代码|源码|开发教程|软件工程|环境搭建|命令行|批处理|powershell|windows|从零.*(开发|编程)|第\d+讲.*(java|vue|react|python|算法)|blender|spine|像素画|图形\s*api/.test(
       text,
     )
   ) {
     return { l1: "计算机" };
   }
-  if (/搞笑|沙雕|整活|鬼畜|综艺/.test(text)) {
+  if (/搞笑|沙雕|整活|鬼畜|综艺|直播回放|切片/.test(text)) {
     return { l1: "娱乐", l2: "影视" };
   }
-  if (/游戏攻略|通关|抽卡/.test(text)) {
+  if (
+    /游戏攻略|通关|抽卡|独立游戏|解谜游戏|实况|联机|gta|魔兽|电竞|\bblg\b/.test(
+      text,
+    )
+  ) {
     return { l1: "娱乐", l2: "游戏" };
   }
   if (/穿搭|护肤|彩妆|好物推荐/.test(text)) {
     return { l1: "生活" };
+  }
+  if (/telegram|多平台直播|推特|\bx热帖\b|开源搜索/.test(text)) {
+    return { l1: "生活", l2: "数码" };
   }
   return null;
 }
@@ -1165,7 +1195,10 @@ function buildAssignment(item: FavResource, match: CategoryMatch) {
   };
 }
 
-const BATCH_SIZE = 100;
+/** 更勤让出主进程，避免分类时 IPC/UI 轮询被堵住 */
+const YIELD_EVERY = 20;
+/** 少一点落盘次数，electron-store 同步写整库很重 */
+const COMMIT_EVERY = 100;
 
 function yieldToEventLoop(): Promise<void> {
   return new Promise((resolve) => setImmediate(resolve));
@@ -1212,12 +1245,10 @@ export async function classifyFavoriteItemsAsync(
   taxonomyRepo.ensureExtendedFavTaxonomy();
   if (options?.resetCategories !== false) {
     taxonomyRepo.resetFavCategoriesForClassify();
-  } else {
-    taxonomyRepo.repairTaxonomy();
   }
 
   const writer = taxonomyRepo.createClassificationWriter();
-  const assignments: ReturnType<typeof buildAssignment>[] = [];
+  const pending: ReturnType<typeof buildAssignment>[] = [];
 
   for (let index = 0; index < items.length; index++) {
     const item = items[index];
@@ -1225,17 +1256,26 @@ export async function classifyFavoriteItemsAsync(
       writer,
       buildFavClassifyText(item),
     );
-    assignments.push(buildAssignment(item, match));
+    pending.push(buildAssignment(item, match));
 
     const done = index + 1;
-    if (done % BATCH_SIZE === 0 || done === items.length) {
+    const isLast = done === items.length;
+    if (done % COMMIT_EVERY === 0 || isLast) {
+      onProgress?.(done, items.length);
+      writer.commitAssignments(pending.splice(0, pending.length), {
+        repair: false,
+      });
+      await yieldToEventLoop();
+      continue;
+    }
+    if (done % YIELD_EVERY === 0) {
       onProgress?.(done, items.length);
       await yieldToEventLoop();
     }
   }
 
-  writer.commitAssignments(assignments);
-  return assignments.length;
+  taxonomyRepo.repairTaxonomy();
+  return items.length;
 }
 
 export function classifyFavoriteItems(items: FavResource[]): number {

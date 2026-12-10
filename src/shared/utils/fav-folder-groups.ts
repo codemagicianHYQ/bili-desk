@@ -1,7 +1,36 @@
 import type { FavFolder } from "../types";
 
-const KNOWN_L1 = new Set(["计算机", "学习", "娱乐", "生活", "AI", "其他"]);
-const L1_DISPLAY_ORDER = ["计算机", "学习", "AI", "生活", "娱乐", "其他"];
+/**
+ * 侧栏一级目录（只影响展示分组，不改 B 站官方夹）：
+ * - 计算机：开发/工具/运维/设计软件等硬技术
+ * - 学习：学科/考研/公开课（含物理等理科）
+ * - AI：大模型与机器学习专轨，与「计算机」互斥（AI 优先）
+ * - 生活：日常兴趣（钓鱼、健身、数码…）
+ * - 娱乐：消费向影音游戏（非「游戏开发」）
+ * - 财经：理财投资（从生活拆出，避免和生活互斥不清）
+ * - 人文艺术：艺术设计、两性/人文（从生活拆出）
+ * - 其他：官方 dump「其他」夹
+ */
+const KNOWN_L1 = new Set([
+  "计算机",
+  "学习",
+  "娱乐",
+  "生活",
+  "AI",
+  "财经",
+  "人文艺术",
+  "其他",
+]);
+const L1_DISPLAY_ORDER = [
+  "计算机",
+  "学习",
+  "AI",
+  "生活",
+  "娱乐",
+  "财经",
+  "人文艺术",
+  "其他",
+];
 
 /** 侧栏未识别夹的分组名；不是官方收藏夹 */
 export const UNGROUPED_L1 = "未分组";
@@ -39,6 +68,16 @@ const FOLDER_NAME_RULES: FolderRule[] = [
       "css",
       "小程序",
     ],
+  },
+  {
+    l1: "计算机",
+    l2: "UI",
+    keys: ["ui", "ux"],
+  },
+  {
+    l1: "计算机",
+    l2: "应用框架",
+    keys: ["应用框架", "framework"],
   },
   {
     l1: "计算机",
@@ -88,7 +127,36 @@ const FOLDER_NAME_RULES: FolderRule[] = [
   {
     l1: "计算机",
     l2: "游戏开发",
-    keys: ["游戏开发", "unity", "unreal", "ue5"],
+    keys: ["游戏开发", "unity", "unreal", "ue5", "godot"],
+  },
+  {
+    l1: "计算机",
+    l2: "设计工具",
+    keys: [
+      "ae",
+      "after effects",
+      "premiere",
+      "pr剪辑",
+      "photoshop",
+      "ps修图",
+      "figma",
+      "blender",
+    ],
+  },
+  {
+    l1: "计算机",
+    l2: "工具",
+    keys: ["工具", "效率工具", "开发工具", "软件工具"],
+  },
+  {
+    l1: "计算机",
+    l2: "开发",
+    keys: ["开发", "编程", "软件开发", "程序设计"],
+  },
+  {
+    l1: "计算机",
+    l2: "NAS",
+    keys: ["nas", "群晖", "威联通", "家园云", "私有云"],
   },
   { l1: "计算机", l2: "数据可视化", keys: ["可视化", "echarts"] },
   { l1: "计算机", l2: "硬核科技", keys: ["硬核科技", "硬核"] },
@@ -116,8 +184,18 @@ const FOLDER_NAME_RULES: FolderRule[] = [
   },
   {
     l1: "学习",
+    l2: "就业副业",
+    keys: ["就业副业", "就业", "副业"],
+  },
+  {
+    l1: "学习",
     l2: "数学",
     keys: ["数学", "高数", "线代", "微积分", "概率论"],
+  },
+  {
+    l1: "学习",
+    l2: "物理",
+    keys: ["物理", "物理学", "力学", "电磁学", "量子力学"],
   },
   { l1: "学习", l2: "考研", keys: ["考研", "408", "肖秀荣"] },
   {
@@ -125,21 +203,60 @@ const FOLDER_NAME_RULES: FolderRule[] = [
     l2: "外语",
     keys: ["外语", "英语", "日语", "雅思", "托福", "四六级"],
   },
+  { l1: "学习", l2: "技能", keys: ["技能", "软技能", "职场技能"] },
   { l1: "学习", l2: "课程", keys: ["课程", "网课", "公开课"] },
 
-  { l1: "娱乐", l2: "游戏", keys: ["游戏", "电竞"] },
+  { l1: "娱乐", l2: "游戏", keys: ["游戏", "电竞", "主机游戏", "手游"] },
   { l1: "娱乐", l2: "影视", keys: ["影视", "电影", "剧集", "动漫"] },
   { l1: "娱乐", l2: "音乐", keys: ["音乐", "歌曲"] },
 
   { l1: "生活", l2: "健身", keys: ["健身", "运动", "减肥"] },
+  { l1: "生活", l2: "健康", keys: ["健康", "养生", "医疗", "睡眠"] },
+  { l1: "生活", l2: "垂钓", keys: ["钓鱼", "钓鱼佬", "路亚", "垂钓"] },
+  {
+    l1: "生活",
+    l2: "自行车",
+    keys: ["自行车", "骑行", "公路车", "山地车"],
+  },
   { l1: "生活", l2: "数码", keys: ["数码", "手机评测", "相机"] },
+  {
+    l1: "生活",
+    l2: "Mac 相关",
+    keys: ["mac相关", "mac", "macmini", "macbook", "imac", "苹果电脑"],
+  },
   { l1: "生活", l2: "美食", keys: ["美食", "做饭", "烘焙"] },
   { l1: "生活", l2: "旅游", keys: ["旅游", "出行"] },
   { l1: "生活", l2: "家居", keys: ["家居", "装修", "户型"] },
-  { l1: "生活", l2: "财经", keys: ["财经", "理财", "基金"] },
   { l1: "生活", l2: "科普", keys: ["科普"] },
+
   {
-    l1: "生活",
+    l1: "财经",
+    l2: "理财",
+    keys: ["财经", "理财", "基金", "股票", "投资", "金融"],
+  },
+  {
+    l1: "财经",
+    l2: "经济学",
+    keys: ["经济学", "经济", "宏观", "微观"],
+  },
+
+  {
+    l1: "人文艺术",
+    l2: "艺术设计",
+    keys: ["艺术设计", "艺术", "平面设计", "视觉设计", "ui设计"],
+  },
+  {
+    l1: "人文艺术",
+    l2: "两性情感",
+    keys: ["两性", "两性关系", "情感", "恋爱"],
+  },
+  {
+    l1: "人文艺术",
+    l2: "法律",
+    keys: ["法律", "法学", "民法", "刑法"],
+  },
+  {
+    l1: "人文艺术",
     l2: "社会人文",
     keys: ["社会", "人文", "哲学", "历史", "社交", "心理"],
   },
@@ -185,11 +302,13 @@ export function isDumpFolderTitle(title: string): boolean {
 
 /** 智能整理生成的「计算机-算法」这类夹名 */
 export function isGeneratedPrefixedFolderTitle(name: string): boolean {
-  return /^(计算机|学习|娱乐|生活)-/.test(name.trim());
+  return /^(计算机|学习|娱乐|生活|AI|财经|人文艺术)-/.test(name.trim());
 }
 
 export function generatedFavTopic(name: string): string {
-  const match = name.trim().match(/^(?:计算机|学习|娱乐|生活)-(.+)$/);
+  const match = name
+    .trim()
+    .match(/^(?:计算机|学习|娱乐|生活|AI|财经|人文艺术)-(.+)$/);
   if (!match) return "";
   return match[1].replace(/-\d+$/, "").trim();
 }
@@ -391,6 +510,8 @@ const FLEX_TOPIC_BAGS: Array<{ l1: string; keys: string[] }> = [
       "驱动开发",
       "软件工程",
       "架构",
+      "应用框架",
+      "framework",
     ],
   },
   {
@@ -411,6 +532,9 @@ const FLEX_TOPIC_BAGS: Array<{ l1: string; keys: string[] }> = [
       "opencourse",
       "mooc",
       "公开课",
+      "就业副业",
+      "副业",
+      "技能",
     ],
   },
   {
@@ -436,6 +560,33 @@ const FLEX_TOPIC_BAGS: Array<{ l1: string; keys: string[] }> = [
       "育儿",
       "瑜伽",
       "yoga",
+      "钓鱼",
+      "路亚",
+      "健康",
+      "自行车",
+      "骑行",
+      "mac相关",
+      "macmini",
+      "macbook",
+    ],
+  },
+  {
+    l1: "财经",
+    keys: ["理财", "基金", "股票", "投资", "金融", "证券", "经济学", "经济"],
+  },
+  {
+    l1: "人文艺术",
+    keys: [
+      "艺术",
+      "设计",
+      "绘画",
+      "雕塑",
+      "两性",
+      "哲学",
+      "历史",
+      "人文",
+      "法律",
+      "法学",
     ],
   },
   {
@@ -525,7 +676,7 @@ function inferByBroadPattern(
   if (COURSE_RE.test(norm) || COURSE_RE.test(compact)) {
     return { l1: "学习", l2: leaf };
   }
-  if (SCIENCE_RE.test(compact) || compact === "能量") {
+  if (SCIENCE_RE.test(compact) || compact === "能量" || compact === "物理") {
     return { l1: "学习", l2: leaf };
   }
   if (HOME_RE.test(norm) || HOME_RE.test(compact)) {
@@ -536,6 +687,50 @@ function inferByBroadPattern(
   }
   if (ENTERTAIN_RE.test(compact)) {
     return { l1: "娱乐", l2: leaf };
+  }
+  if (/财经|理财|基金|股票|投资|金融/.test(compact)) {
+    return { l1: "财经", l2: leaf };
+  }
+  if (/艺术|设计|两性|人文|哲学|历史/.test(compact)) {
+    return { l1: "人文艺术", l2: leaf };
+  }
+  if (
+    compact === "开发" ||
+    compact === "工具" ||
+    compact === "nas" ||
+    compact === "ae" ||
+    compact === "ui" ||
+    compact === "ux" ||
+    compact === "应用框架" ||
+    compact.includes("应用框架")
+  ) {
+    return { l1: "计算机", l2: leaf };
+  }
+  if (
+    compact === "mac" ||
+    compact.includes("mac相关") ||
+    compact === "macmini" ||
+    compact === "macbook" ||
+    compact === "imac"
+  ) {
+    return { l1: "生活", l2: leaf };
+  }
+  if (compact === "法律" || compact.includes("法律")) {
+    return { l1: "人文艺术", l2: leaf };
+  }
+  if (compact === "经济学" || compact === "经济") {
+    return { l1: "财经", l2: leaf };
+  }
+  if (
+    compact === "技能" ||
+    compact === "就业副业" ||
+    compact.includes("就业") ||
+    compact.includes("副业")
+  ) {
+    return { l1: "学习", l2: leaf };
+  }
+  if (compact === "健康" || compact === "自行车" || compact.includes("骑行")) {
+    return { l1: "生活", l2: leaf };
   }
   return null;
 }
