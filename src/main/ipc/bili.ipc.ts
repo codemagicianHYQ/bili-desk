@@ -67,6 +67,11 @@ import {
   runIntegrityScan,
 } from "../services/integrity-scan";
 import {
+  cleanInvalidCollections,
+  getInvalidCollectionArchive,
+  scanInvalidCollections,
+} from "../services/invalid-collections";
+import {
   clearUpActivityArchive,
   getUpActivityArchive,
   removeUpActivityRecords,
@@ -920,6 +925,17 @@ export function registerBiliIpc(): void {
   );
   handleIpc(IPC.BILI_SUBSCRIBED_COLLECTIONS, (_e, page?: number) =>
     biliApi.getSubscribedCollections(page),
+  );
+  handleIpc(IPC.BILI_INVALID_COLLECTIONS_SCAN, () =>
+    scanInvalidCollections(),
+  );
+  handleIpc(IPC.BILI_INVALID_COLLECTIONS_GET, () =>
+    getInvalidCollectionArchive(),
+  );
+  handleIpc(IPC.BILI_INVALID_COLLECTIONS_CLEAN, (_e, seasonIds?: number[]) =>
+    cleanInvalidCollections(
+      Array.isArray(seasonIds) ? seasonIds.map(Number).filter((id) => id > 0) : undefined,
+    ),
   );
   handleIpc(IPC.BILI_COLLECTIONS_LOCAL, () => fetchLocalCollections());
   ipcMain.handle(IPC.BILI_COLLECTION_GROUPS, () => getCollectionGroups());

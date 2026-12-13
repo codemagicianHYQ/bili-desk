@@ -4,6 +4,7 @@ import type {
   AbnormalFollowingRecord,
   AiConfig,
   CollectionGroupMap,
+  InvalidCollectionRecord,
   InvalidVideoRecord,
   Theme,
   ToViewItem,
@@ -60,6 +61,22 @@ interface StoreSchema {
     string,
     { titles: string[]; bvids: string[]; tags?: string[]; at: number }
   >;
+  /** 仍有效时缓存合集名 / UP，失效后用来还原展示 */
+  collectionMetaCache: Record<
+    string,
+    {
+      title: string;
+      cover: string;
+      description: string;
+      ownerMid: number;
+      ownerName: string;
+      ownerFace: string;
+      total: number;
+      updatedAt: number;
+    }
+  >;
+  invalidCollections: InvalidCollectionRecord[];
+  lastInvalidCollectionScanAt: number;
   /** 关注分类用的 UP 近期稿件标题缓存，key 为 mid */
   upTitleCache: Record<string, { titles: string[]; at: number }>;
   /** 投稿筛选（充电专属等）。arc/search 被限流时备用列表没有这项，用上次确认的结果 */
@@ -129,6 +146,9 @@ const defaults: StoreSchema = {
   lastUpActivityScanAt: 0,
   collectionGroups: {},
   collectionSamples: {},
+  collectionMetaCache: {},
+  invalidCollections: [],
+  lastInvalidCollectionScanAt: 0,
   upTitleCache: {},
   upVideoSpecials: {},
   chargeVideoBadges: {},
@@ -178,6 +198,7 @@ function scheduleFlush(): void {
 const CRITICAL_FLUSH_KEYS = new Set([
   "localToView",
   "collectionGroups",
+  "invalidCollections",
   "invalidVideos",
   "abnormalFollowings",
   "upActivityCache",

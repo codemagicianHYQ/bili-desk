@@ -34,6 +34,12 @@ import {
   setCookies,
 } from "../store/app-store";
 import { BILI_SPECIAL_FOLLOW_TAG_ID } from "@shared/types";
+import {
+  collectionInvalidReason,
+  isInvalidCollectionItem,
+  isPlaceholderCollectionTitle,
+  rememberCollectionMeta,
+} from "./collection-invalid";
 import type {
   AuthPollResult,
   FavFolder,
@@ -6202,6 +6208,7 @@ class BiliApiService {
     const items = list
       .map((item) => this.normalizeCollectedFolderAsSeason(item))
       .filter((item): item is UserCollectionItem => item != null);
+    for (const item of items) rememberCollectionMeta(item);
 
     return {
       items,
@@ -6261,17 +6268,90 @@ class BiliApiService {
 
     const upper = item.upper as Record<string, unknown> | undefined;
     const cntInfo = item.cnt_info as Record<string, unknown> | undefined;
+    const title = String(item.title ?? "").trim() || "未命名合集";
+    const attr = Number(item.attr) || 0;
+    const invalid = isInvalidCollectionItem(title, attr, Number(item.state));
 
     return {
       id: seasonId,
       kind: "season",
-      title: (item.title as string) ?? "未命名合集",
+      title,
       cover: this.normalizeBfsUrl((item.cover as string) ?? ""),
-      description: (item.intro as string) ?? "",
+      description: String(item.intro ?? item.description ?? ""),
       total: (item.media_count as number) ?? (cntInfo?.collect as number) ?? 0,
       ownerMid: Number(upper?.mid) || undefined,
+      ownerName: String(upper?.name ?? "").trim() || undefined,
+      ownerFace: this.normalizeBfsUrl(String(upper?.face ?? "")),
       source: "subscribed",
+      attr,
+      invalid,
+      invalidReason: invalid ? collectionInvalidReason(attr, title) : undefined,
+      titlePlaceholder: isPlaceholderCollectionTitle(title),
     };
+  }
+
+  async listAllCollectedSeasons(): Promise<UserCollectionItem[]> {
+    const mid =
+      appStore.get("user")?.mid ?? Number(appStore.get("cookies").DedeUserID);
+    if (!mid) return [];
+
+    const seen = new Set<number>();
+    const result: UserCollectionItem[] = [];
+    for (let page = 1; page <= 80; page++) {
+      const { items, hasMore } = await this.fetchCollectedSeasonFolders(
+        mid,
+        page,
+        20,
+      );
+      for (const item of items) {
+        if (!item.id || seen.has(item.id)) continue;
+        seen.add(item.id);
+        result.push(item);
+      }
+      if (!hasMore) break;
+      await sleep(120);
+    }
+    return result;
+  }
+
+  async getFavSeasonMeta(seasonId: number): Promise<UserCollectionItem | null> {
+    const id = Number(seasonId) || 0;
+    if (!id) return null;
+    await this.ensureBuvid3();
+    const res = await this.client.get("/x/space/fav/season/list", {
+      params: { season_id: id, pn: 1, ps: 1 },
+      headers: { Referer: "https://www.bilibili.com/" },
+      validateStatus: () => true,
+    });
+    const code = Number(res.data?.code);
+    const data = res.data?.data as Record<string, unknown> | undefined;
+    const info = data?.info as Record<string, unknown> | undefined;
+    if (info && typeof info === "object") {
+      return this.normalizeCollectedFolderAsSeason({
+        ...info,
+        season_id: info.season_id ?? info.id ?? id,
+        type: info.type ?? 21,
+      });
+    }
+    if (code !== 0) {
+      const message = String(res.data?.message ?? "");
+      if (/失效|不存在|下架|删除/.test(message) || code === -404) {
+        return {
+          id,
+          kind: "season",
+          title: "已失效合集",
+          cover: "",
+          description: "",
+          total: 0,
+          source: "subscribed",
+          invalid: true,
+          invalidReason: message || "合集已失效",
+          titlePlaceholder: true,
+        };
+      }
+      return null;
+    }
+    return null;
   }
 
   private mapFavMedias(medias: unknown[]): FavResource[] {
@@ -13580,16 +13660,25 @@ class BiliApiService {
 
     const upper = media.upper as Record<string, unknown> | undefined;
     const cntInfo = media.cnt_info as Record<string, unknown> | undefined;
+    const title = String(media.title ?? "").trim() || "未命名合集";
+    const attr = Number(media.attr) || 0;
+    const invalid = isInvalidCollectionItem(title, attr);
 
     return {
       id: Number(media.id) || 0,
       kind: "season",
-      title: (media.title as string) ?? "未命名合集",
+      title,
       cover: this.normalizeBfsUrl((media.cover as string) ?? ""),
       description: (media.intro as string) ?? "",
       total: (media.page as number) ?? (cntInfo?.collect as number) ?? 0,
       ownerMid: Number(upper?.mid) || undefined,
+      ownerName: String(upper?.name ?? "").trim() || undefined,
+      ownerFace: this.normalizeBfsUrl(String(upper?.face ?? "")),
       source: "subscribed",
+      attr,
+      invalid,
+      invalidReason: invalid ? collectionInvalidReason(attr, title) : undefined,
+      titlePlaceholder: isPlaceholderCollectionTitle(title),
     };
   }
 

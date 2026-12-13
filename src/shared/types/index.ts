@@ -1773,7 +1773,38 @@ export interface UserCollectionItem {
   total: number;
   /** 订阅/收藏他人的合集时，创建者 mid */
   ownerMid?: number;
+  ownerName?: string;
+  ownerFace?: string;
   source?: "created" | "subscribed";
+  /** 官方 attr：1 其他原因失效，9 UP 删除 */
+  attr?: number;
+  invalid?: boolean;
+  invalidReason?: string;
+  titlePlaceholder?: boolean;
+}
+
+export interface InvalidCollectionRecord {
+  id: number;
+  kind: "season";
+  title: string;
+  titlePlaceholder: boolean;
+  cover: string;
+  description: string;
+  ownerMid: number;
+  ownerName: string;
+  ownerFace: string;
+  total: number;
+  sampleTitles: string[];
+  reason: string;
+  attr?: number;
+  detectedAt: number;
+}
+
+export interface InvalidCollectionScanResult {
+  items: InvalidCollectionRecord[];
+  scannedAt: number;
+  totalSubscribed: number;
+  cleaned?: number;
 }
 
 export interface FavMediaItem {
@@ -2557,6 +2588,11 @@ export interface BiliDeskApi {
       page?: number,
     ) => Promise<BangumiFollowPage>;
     getSubscribedCollections: (page?: number) => Promise<UserCollectionsPage>;
+    scanInvalidCollections: () => Promise<InvalidCollectionScanResult>;
+    getInvalidCollections: () => Promise<InvalidCollectionScanResult>;
+    cleanInvalidCollections: (
+      seasonIds?: number[],
+    ) => Promise<InvalidCollectionScanResult>;
     getLocalCollections: () => Promise<UserCollectionItem[]>;
     getCollectionGroups: () => Promise<CollectionGroupMap>;
     classifyCollections: (

@@ -795,6 +795,12 @@ const api = {
       ipcRenderer.invoke(IPC.BILI_BANGUMI_FOLLOW, mid, type ?? 1, page ?? 1),
     getSubscribedCollections: (page?: number) =>
       ipcRenderer.invoke(IPC.BILI_SUBSCRIBED_COLLECTIONS, page ?? 1),
+    scanInvalidCollections: () =>
+      ipcRenderer.invoke(IPC.BILI_INVALID_COLLECTIONS_SCAN),
+    getInvalidCollections: () =>
+      ipcRenderer.invoke(IPC.BILI_INVALID_COLLECTIONS_GET),
+    cleanInvalidCollections: (seasonIds?: number[]) =>
+      ipcRenderer.invoke(IPC.BILI_INVALID_COLLECTIONS_CLEAN, seasonIds),
     getLocalCollections: () => ipcRenderer.invoke(IPC.BILI_COLLECTIONS_LOCAL),
     getCollectionGroups: () => ipcRenderer.invoke(IPC.BILI_COLLECTION_GROUPS),
     classifyCollections: (mode: CollectionClassifyMode) =>

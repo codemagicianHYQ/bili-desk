@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
   CollectionGroupMap,
+  InvalidCollectionRecord,
   UserCollectionItem,
   VideoItem,
 } from "@shared/types";
@@ -19,6 +20,7 @@ import { CollectionMoveDialog } from "@/components/collections/CollectionMoveDia
 import { BiliImage } from "@/components/ui/bili-image";
 import { VideoCard } from "@/components/video/VideoCard";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { PaginationBar } from "@/components/ui/pagination-bar";
 import {
   collectionClassifyTask,
@@ -29,9 +31,11 @@ import { notifyRefreshDone } from "@/lib/page-refresh";
 import { cn, formatCount } from "@/lib/utils";
 import { useAppStore } from "@/stores/app-store";
 import {
+  AlertTriangle,
   ArrowDownWideNarrow,
   ArrowUpWideNarrow,
   Bookmark,
+  CheckSquare,
   Folder,
   FolderInput,
   Layers,
@@ -39,12 +43,34 @@ import {
   PenSquare,
   RefreshCw,
   Sparkles,
+  Trash2,
 } from "lucide-react";
 
 const VIDEO_PAGE_SIZE = 30;
 const MODE_STORAGE_KEY = "bilidesk:collections-mode";
 
-type CollectionTab = "created" | "subscribed";
+type CollectionTab = "created" | "subscribed" | "invalid";
+
+function invalidToCollection(
+  item: InvalidCollectionRecord,
+): UserCollectionItem {
+  return {
+    id: item.id,
+    kind: "season",
+    title: item.title,
+    cover: item.cover,
+    description: item.description,
+    total: item.total,
+    ownerMid: item.ownerMid || undefined,
+    ownerName: item.ownerName || undefined,
+    ownerFace: item.ownerFace || undefined,
+    source: "subscribed",
+    invalid: true,
+    invalidReason: item.reason,
+    titlePlaceholder: item.titlePlaceholder,
+    attr: item.attr,
+  };
+}
 type SidebarMode = "bilibili" | "local";
 type VideoSortOrder = "desc" | "asc";
 type ListSection = { name: string; items: UserCollectionItem[] };
@@ -107,16 +133,30 @@ export function MyCollectionsPanel({
   const [seasons, setSeasons] = useState<UserCollectionItem[]>([]);
   const [series, setSeries] = useState<UserCollectionItem[]>([]);
   const [subscribed, setSubscribed] = useState<UserCollectionItem[]>([]);
-  const [pageByTab, setPageByTab] = useState<Record<CollectionTab, number>>({
+  const [invalidItems, setInvalidItems] = useState<InvalidCollectionRecord[]>(
+    [],
+  );
+  const [invalidScannedAt, setInvalidScannedAt] = useState(0);
+  const [invalidScanning, setInvalidScanning] = useState(false);
+  const [invalidCleaning, setInvalidCleaning] = useState(false);
+  const [invalidSelectedIds, setInvalidSelectedIds] = useState<Set<number>>(
+    () => new Set(),
+  );
+  const [invalidEditing, setInvalidEditing] = useState(false);
+  const [cleanAllOpen, setCleanAllOpen] = useState(false);
+  const [cleanSelectedOpen, setCleanSelectedOpen] = useState(false);
+  const [pageByTab, setPageByTab] = useState<
+    Record<"created" | "subscribed", number>
+  >({
     created: 1,
     subscribed: 1,
   });
   const [hasMoreByTab, setHasMoreByTab] = useState<
-    Record<CollectionTab, boolean>
+    Record<"created" | "subscribed", boolean>
   >({ created: false, subscribed: false });
   const [loadedTabs, setLoadedTabs] = useState<Set<string>>(() => new Set());
-  const page = pageByTab[tab];
-  const hasMore = hasMoreByTab[tab];
+  const page = tab === "invalid" ? 1 : pageByTab[tab];
+  const hasMore = tab === "invalid" ? false : hasMoreByTab[tab];
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState("");
@@ -163,8 +203,90 @@ export function MyCollectionsPanel({
     setSubError("");
   }, []);
 
+  const applyInvalidResult = (
+    result: {
+      items: InvalidCollectionRecord[];
+      scannedAt: number;
+    },
+    message?: string,
+  ) => {
+    setInvalidItems(result.items);
+    setInvalidScannedAt(result.scannedAt);
+    setInvalidSelectedIds(new Set());
+    setInvalidEditing(false);
+    if (message) setClassifyMessage(message);
+  };
+
+  const loadInvalidArchive = useCallback(async () => {
+    try {
+      const result = await window.biliDesk.bili.getInvalidCollections();
+      setInvalidItems(result.items);
+      setInvalidScannedAt(result.scannedAt);
+    } catch {
+      // 还没扫过
+    }
+  }, []);
+
+  const scanInvalid = useCallback(async () => {
+    if (invalidScanning || invalidCleaning) return;
+    setInvalidScanning(true);
+    setClassifyMessage("正在扫描失效合集…");
+    setError("");
+    try {
+      const result = await window.biliDesk.bili.scanInvalidCollections();
+      applyInvalidResult(
+        result,
+        result.items.length === 0
+          ? `已扫描 ${result.totalSubscribed} 个订阅合集，没有失效`
+          : `已扫描 ${result.totalSubscribed} 个订阅合集，发现 ${result.items.length} 个失效`,
+      );
+    } catch (err) {
+      setError(formatError(err));
+    } finally {
+      setInvalidScanning(false);
+    }
+  }, [invalidCleaning, invalidScanning]);
+
+  const cleanInvalid = useCallback(
+    async (ids?: number[]) => {
+      if (invalidScanning || invalidCleaning) return;
+      setInvalidCleaning(true);
+      setError("");
+      try {
+        const result = await window.biliDesk.bili.cleanInvalidCollections(ids);
+        applyInvalidResult(
+          result,
+          result.cleaned
+            ? `已清除 ${result.cleaned} 个失效合集`
+            : "没有可清除的失效合集",
+        );
+        const removed = new Set(
+          ids && ids.length > 0 ? ids : invalidItems.map((item) => item.id),
+        );
+        setSubscribed((prev) => prev.filter((item) => !removed.has(item.id)));
+        if (
+          selected?.invalid &&
+          (ids == null || ids.length === 0 || ids.includes(selected.id))
+        ) {
+          clearDetail();
+        }
+      } catch (err) {
+        setError(formatError(err));
+      } finally {
+        setInvalidCleaning(false);
+        setCleanAllOpen(false);
+        setCleanSelectedOpen(false);
+      }
+    },
+    [clearDetail, invalidCleaning, invalidItems, invalidScanning, selected],
+  );
+
   const loadList = useCallback(
-    async (kind: CollectionTab, nextPage: number, append: boolean) => {
+    async (
+      kind: "created" | "subscribed",
+      nextPage: number,
+      append: boolean,
+    ) => {
       if (append) setLoadingMore(true);
       else {
         setLoading(true);
@@ -188,9 +310,8 @@ export function MyCollectionsPanel({
         } else {
           const result =
             await window.biliDesk.bili.getSubscribedCollections(nextPage);
-          setSubscribed((prev) =>
-            append ? [...prev, ...result.seasons] : result.seasons,
-          );
+          const alive = result.seasons.filter((item) => !item.invalid);
+          setSubscribed((prev) => (append ? [...prev, ...alive] : alive));
           setHasMoreByTab((prev) => ({ ...prev, subscribed: result.hasMore }));
         }
         setPageByTab((prev) => ({ ...prev, [kind]: nextPage }));
@@ -247,22 +368,29 @@ export function MyCollectionsPanel({
   );
 
   useEffect(() => {
-    if (localMode || loadedTabs.has(`${mid}:${tab}`)) return;
+    if (localMode) return;
+    if (tab === "invalid") {
+      void loadInvalidArchive();
+      return;
+    }
+    if (loadedTabs.has(`${mid}:${tab}`)) return;
     void loadList(tab, 1, false);
-  }, [tab, mid, loadList, localMode, loadedTabs]);
+  }, [tab, mid, loadList, localMode, loadedTabs, loadInvalidArchive]);
 
   useEffect(() => {
     if (layout !== "page") return;
     const onRefresh = () => {
       const job = localMode
         ? Promise.allSettled([loadLocal(), loadGroups()])
-        : loadList(tab, 1, false);
+        : tab === "invalid"
+          ? scanInvalid()
+          : loadList(tab, 1, false);
       void job.then(notifyRefreshDone);
     };
     window.addEventListener("bilidesk:refresh-collections", onRefresh);
     return () =>
       window.removeEventListener("bilidesk:refresh-collections", onRefresh);
-  }, [layout, localMode, tab, loadList, loadLocal, loadGroups]);
+  }, [layout, localMode, tab, loadList, loadLocal, loadGroups, scanInvalid]);
 
   useEffect(() => {
     if (localMode && localItems == null && !localLoading) void loadLocal();
@@ -276,12 +404,21 @@ export function MyCollectionsPanel({
   useEffect(() => {
     const root = listScrollRef.current;
     const target = listSentinelRef.current;
-    if (localMode || !root || !target || !hasMore || loading || loadingMore)
+    if (
+      localMode ||
+      tab === "invalid" ||
+      !root ||
+      !target ||
+      !hasMore ||
+      loading ||
+      loadingMore
+    )
       return;
 
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries[0]?.isIntersecting) void loadList(tab, page + 1, true);
+        if (entries[0]?.isIntersecting && tab !== "invalid")
+          void loadList(tab, page + 1, true);
       },
       { root, rootMargin: "120px" },
     );
@@ -301,6 +438,15 @@ export function MyCollectionsPanel({
     clearDetail();
     setError("");
     setTab(next);
+  };
+
+  const toggleInvalidSelect = (id: number) => {
+    setInvalidSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
   };
 
   const selectGroup = (next: CollectionGroupSelection) => {
@@ -379,6 +525,12 @@ export function MyCollectionsPanel({
       setSortOrder("desc");
       setVideoPage(1);
       setSubError("");
+      if (collection.invalid) {
+        setVideos([]);
+        setVideoTotal(0);
+        setVideosError("");
+        return;
+      }
       void loadVideos(collection, 1);
       if (collection.kind === "season" && collection.source === "subscribed") {
         setSubscribedIds((prev) => new Set(prev).add(collection.id));
@@ -495,10 +647,11 @@ export function MyCollectionsPanel({
 
   const videoTotalPages = Math.max(1, Math.ceil(videoTotal / VIDEO_PAGE_SIZE));
 
-  const officialItems = useMemo(
-    () => (tab === "created" ? [...seasons, ...series] : subscribed),
-    [tab, seasons, series, subscribed],
-  );
+  const officialItems = useMemo(() => {
+    if (tab === "created") return [...seasons, ...series];
+    if (tab === "invalid") return invalidItems.map(invalidToCollection);
+    return subscribed;
+  }, [tab, seasons, series, subscribed, invalidItems]);
 
   const { tree, ungrouped } = useMemo(
     () => buildCollectionTree(localItems ?? [], groups),
@@ -534,11 +687,15 @@ export function MyCollectionsPanel({
         : groupSelection.l1
     : tab === "created"
       ? "我创建的"
-      : "我收藏的";
+      : tab === "invalid"
+        ? "失效合集"
+        : "我收藏的";
 
   const listBusy = localMode
     ? localLoading && localItems == null
-    : loading && officialItems.length === 0;
+    : tab === "invalid"
+      ? invalidScanning && invalidItems.length === 0
+      : loading && officialItems.length === 0;
   const listError = localMode ? localError : error;
 
   const sidebarRow = (active: boolean) =>
@@ -670,6 +827,19 @@ export function MyCollectionsPanel({
               </button>
               <button
                 type="button"
+                className={sidebarRow(tab === "invalid")}
+                onClick={() => switchTab("invalid")}
+              >
+                <AlertTriangle className="h-4 w-4 shrink-0" />
+                <span className="flex-1">失效合集</span>
+                {invalidItems.length > 0 && (
+                  <span className="text-xs text-muted-foreground">
+                    {invalidItems.length}
+                  </span>
+                )}
+              </button>
+              <button
+                type="button"
                 className={sidebarRow(tab === "created")}
                 onClick={() => switchTab("created")}
               >
@@ -682,12 +852,69 @@ export function MyCollectionsPanel({
       </aside>
 
       <div className="bili-glass flex h-full min-h-0 flex-col overflow-hidden rounded-2xl border border-border/70 bg-card/25">
-        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border/60 px-3 py-2.5">
-          <p className="min-w-0 truncate text-sm font-medium">{listTitle}</p>
-          <span className="shrink-0 text-xs text-muted-foreground">
-            {listCount}
-            {!localMode && hasMore ? "+" : ""} 个
-          </span>
+        <div className="shrink-0 space-y-2 border-b border-border/60 px-3 py-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <p className="min-w-0 truncate text-sm font-medium">{listTitle}</p>
+            <span className="shrink-0 text-xs text-muted-foreground">
+              {listCount}
+              {!localMode && tab !== "invalid" && hasMore ? "+" : ""} 个
+            </span>
+          </div>
+          {!localMode && tab === "invalid" && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                className="gap-1"
+                disabled={invalidScanning || invalidCleaning}
+                onClick={() => void scanInvalid()}
+              >
+                {invalidScanning ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <RefreshCw className="h-3.5 w-3.5" />
+                )}
+                扫描失效
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                className="gap-1 px-2"
+                disabled={invalidItems.length === 0 || invalidCleaning}
+                onClick={() => setInvalidEditing((prev) => !prev)}
+              >
+                <CheckSquare className="h-3.5 w-3.5" />
+                {invalidEditing ? "取消选择" : "选择清除"}
+              </Button>
+              {invalidEditing ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="gap-1 border-red-500/30 text-red-400 hover:bg-red-500/15"
+                  disabled={invalidSelectedIds.size === 0 || invalidCleaning}
+                  onClick={() => setCleanSelectedOpen(true)}
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  清除选中 {invalidSelectedIds.size || ""}
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="gap-1 border-red-500/30 text-red-400 hover:bg-red-500/15"
+                  disabled={invalidItems.length === 0 || invalidCleaning}
+                  onClick={() => setCleanAllOpen(true)}
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  一键清除
+                </Button>
+              )}
+            </div>
+          )}
         </div>
         <div
           ref={listScrollRef}
@@ -706,7 +933,11 @@ export function MyCollectionsPanel({
                 ? "这个分类下还没有合集"
                 : tab === "created"
                   ? "暂无自建合集或系列"
-                  : "暂无收藏/订阅的合集"}
+                  : tab === "invalid"
+                    ? invalidScannedAt
+                      ? "没有失效合集"
+                      : "点「扫描失效」查找已下架或被删除的订阅合集"
+                    : "暂无收藏/订阅的合集"}
             </p>
           ) : (
             listSections.map((section) => (
@@ -722,12 +953,22 @@ export function MyCollectionsPanel({
                     selected != null &&
                     collectionGroupKey(selected) === collectionGroupKey(item);
                   const group = groups[collectionGroupKey(item)];
+                  const invalidRecord =
+                    tab === "invalid"
+                      ? invalidItems.find((entry) => entry.id === item.id)
+                      : undefined;
                   return (
                     <div
                       key={`${item.source ?? tab}-${collectionGroupKey(item)}`}
                       role="button"
                       tabIndex={0}
-                      onClick={() => selectCollection(item)}
+                      onClick={() => {
+                        if (invalidEditing && tab === "invalid") {
+                          toggleInvalidSelect(item.id);
+                          return;
+                        }
+                        selectCollection(item);
+                      }}
                       onKeyDown={(event) => {
                         if (event.key === "Enter") selectCollection(item);
                       }}
@@ -753,16 +994,40 @@ export function MyCollectionsPanel({
                           )}
                         </div>
                       )}
+                      {invalidEditing && tab === "invalid" && (
+                        <input
+                          type="checkbox"
+                          className="h-4 w-4 shrink-0"
+                          checked={invalidSelectedIds.has(item.id)}
+                          onChange={() => toggleInvalidSelect(item.id)}
+                          onClick={(event) => event.stopPropagation()}
+                        />
+                      )}
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-medium">
                           {item.title}
+                          {item.titlePlaceholder ? (
+                            <span className="ml-1 text-xs font-normal text-amber-400">
+                              原名未知
+                            </span>
+                          ) : null}
                         </p>
                         <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                          {itemLabel(item)} · {formatCount(item.total)} 个
+                          {item.invalid
+                            ? item.invalidReason || "已失效"
+                            : itemLabel(item)}
+                          {item.ownerName ? ` · ${item.ownerName}` : ""}
+                          {" · "}
+                          {formatCount(item.total)} 个
                           {group && (!localMode || groupSelection.l1 == null)
                             ? ` · ${group.l1}/${group.l2}`
                             : ""}
                         </p>
+                        {invalidRecord?.sampleTitles.length ? (
+                          <p className="mt-0.5 truncate text-[11px] text-muted-foreground/80">
+                            {invalidRecord.sampleTitles.join(" / ")}
+                          </p>
+                        ) : null}
                       </div>
                       {isSelf && (
                         <button
@@ -833,7 +1098,13 @@ export function MyCollectionsPanel({
                         {selected.title}
                       </h3>
                       <p className="mt-1 text-xs text-muted-foreground">
-                        {selected.kind === "season" ? "合集" : "系列"} ·{" "}
+                        {selected.invalid
+                          ? selected.invalidReason || "已失效合集"
+                          : selected.kind === "season"
+                            ? "合集"
+                            : "系列"}
+                        {selected.ownerName ? ` · ${selected.ownerName}` : ""}
+                        {" · "}
                         {formatCount(selected.total || videoTotal)} 个内容
                         {groups[collectionGroupKey(selected)]
                           ? ` · ${groups[collectionGroupKey(selected)].l1}/${groups[collectionGroupKey(selected)].l2}`
@@ -886,6 +1157,16 @@ export function MyCollectionsPanel({
                   {selected.description ? (
                     <p className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">
                       {selected.description}
+                    </p>
+                  ) : null}
+                  {selected.invalid &&
+                  invalidItems.find((item) => item.id === selected.id)
+                    ?.sampleTitles.length ? (
+                    <p className="line-clamp-3 text-xs leading-relaxed text-muted-foreground">
+                      曾经收录：
+                      {invalidItems
+                        .find((item) => item.id === selected.id)
+                        ?.sampleTitles.join(" / ")}
                     </p>
                   ) : null}
                   {subError ? (
@@ -944,13 +1225,35 @@ export function MyCollectionsPanel({
               </>
             ) : (
               <p className="px-4 py-8 text-sm text-muted-foreground">
-                该合集暂无视频
+                {selected.invalid
+                  ? "这个合集已经失效，官方不再返回视频列表。左侧尽量保留了原名称、UP 和曾经收录过的标题。"
+                  : "该合集暂无视频"}
               </p>
             )}
           </div>
         )}
       </div>
 
+      <ConfirmDialog
+        open={cleanAllOpen}
+        title="一键清除全部失效合集？"
+        description="会调用官方取消订阅接口，把扫描到的失效合集从「我收藏的」里清掉，和网页取消订阅一样。"
+        confirmLabel="全部清除"
+        destructive
+        loading={invalidCleaning}
+        onConfirm={() => void cleanInvalid()}
+        onCancel={() => setCleanAllOpen(false)}
+      />
+      <ConfirmDialog
+        open={cleanSelectedOpen}
+        title={`清除选中的 ${invalidSelectedIds.size} 个失效合集？`}
+        description="只取消订阅勾选的失效合集，仍会同步到官方账号。"
+        confirmLabel="清除选中"
+        destructive
+        loading={invalidCleaning}
+        onConfirm={() => void cleanInvalid([...invalidSelectedIds])}
+        onCancel={() => setCleanSelectedOpen(false)}
+      />
       <CollectionMoveDialog
         item={moveItem}
         current={moveItem ? groups[collectionGroupKey(moveItem)] : undefined}
