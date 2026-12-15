@@ -1030,6 +1030,7 @@ const api = {
       oid: string | number;
       type?: number;
       title?: string;
+      sample?: { pages?: number; maxLines?: number };
     }) => ipcRenderer.invoke(IPC.AI_COMMENT_PORTRAIT, input),
     onCommentPortraitProgress: (
       callback: (progress: CommentAiPortraitProgress) => void,

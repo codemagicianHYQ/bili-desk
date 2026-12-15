@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Loader2, Sparkles, X } from "lucide-react";
 import type {
   CommentAiPortrait,
@@ -8,11 +8,42 @@ import { Button } from "@/components/ui/button";
 import { extractIpcErrorMessage } from "@/lib/ipc-error";
 import { cn } from "@/lib/utils";
 
+const PAGE_OPTIONS = [1, 2, 3, 4, 5] as const;
+const DEFAULT_PAGES = 3;
+const STORAGE_PREFIX = "bilidesk:comment-ai-sample:";
+
 interface CommentAiPortraitPanelProps {
   oid: string | number;
   type?: number;
   title?: string;
   className?: string;
+}
+
+function storageKey(oid: string | number, type: number): string {
+  return `${STORAGE_PREFIX}${type}:${oid}`;
+}
+
+function readStoredPages(oid: string | number, type: number): number {
+  try {
+    const raw = localStorage.getItem(storageKey(oid, type));
+    const n = Number(raw);
+    if (PAGE_OPTIONS.includes(n as (typeof PAGE_OPTIONS)[number])) return n;
+  } catch {
+    // ignore
+  }
+  return DEFAULT_PAGES;
+}
+
+function writeStoredPages(
+  oid: string | number,
+  type: number,
+  pages: number,
+): void {
+  try {
+    localStorage.setItem(storageKey(oid, type), String(pages));
+  } catch {
+    // ignore
+  }
 }
 
 export function CommentAiPortraitPanel({
@@ -28,6 +59,7 @@ export function CommentAiPortraitPanel({
   const [progress, setProgress] = useState<CommentAiPortraitProgress | null>(
     null,
   );
+  const [pages, setPages] = useState(() => readStoredPages(oid, type));
 
   useEffect(() => {
     setOpen(false);
@@ -35,17 +67,35 @@ export function CommentAiPortraitPanel({
     setError("");
     setProgress(null);
     setLoading(false);
+    setPages(readStoredPages(oid, type));
   }, [oid, type]);
+
+  const sampleHint = useMemo(() => {
+    const approx = pages * 20;
+    return `约 ${approx} 条以内（热评优先）`;
+  }, [pages]);
+
+  const changePages = (next: number) => {
+    setPages(next);
+    writeStoredPages(oid, type, next);
+    // 改页数后旧结果不再匹配，清掉避免误以为是新采样
+    if (data && data.samplePages !== next) {
+      setData(null);
+      setError("");
+      setProgress(null);
+    }
+  };
 
   const run = async (force = false) => {
     setOpen(true);
-    if (data && !force) return;
+    if (data && !force && data.samplePages === pages) return;
     setLoading(true);
     setError("");
+    setData(null);
     setProgress({
       percent: 2,
       stage: "sample",
-      message: "开始生成评论区画像…",
+      message: `按 ${pages} 页设置开始采样…`,
     });
     const stop = window.biliDesk.ai.onCommentPortraitProgress((next) => {
       setProgress(next);
@@ -55,6 +105,7 @@ export function CommentAiPortraitPanel({
         oid,
         type,
         title,
+        sample: { pages },
       });
       setData(result);
       setProgress({
@@ -73,21 +124,48 @@ export function CommentAiPortraitPanel({
 
   return (
     <div className={cn("space-y-2", className)}>
-      <Button
-        type="button"
-        size="sm"
-        variant="outline"
-        className="gap-1.5"
-        disabled={loading}
-        onClick={() => void run()}
-      >
-        {loading ? (
-          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-        ) : (
-          <Sparkles className="h-3.5 w-3.5 text-sky-400" />
-        )}
-        评论区画像
-      </Button>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="gap-1.5"
+          disabled={loading}
+          onClick={() => void run()}
+        >
+          {loading ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : (
+            <Sparkles className="h-3.5 w-3.5 text-sky-400" />
+          )}
+          评论区画像
+        </Button>
+
+        <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+          <span className="shrink-0">采样</span>
+          {PAGE_OPTIONS.map((n) => {
+            const active = pages === n;
+            return (
+              <button
+                key={n}
+                type="button"
+                disabled={loading}
+                title={`拉 ${n} 页热评（本视频记住）`}
+                onClick={() => changePages(n)}
+                className={cn(
+                  "rounded-full border px-2 py-0.5 transition-colors disabled:opacity-50",
+                  active
+                    ? "border-sky-500/50 bg-sky-500/15 text-sky-400"
+                    : "border-border bg-background hover:border-primary/40 hover:text-foreground",
+                )}
+              >
+                {n}页
+              </button>
+            );
+          })}
+          <span className="text-[11px] opacity-80">{sampleHint}</span>
+        </div>
+      </div>
 
       {open && (
         <div className="rounded-xl border border-border bg-secondary/25 p-3">
@@ -140,8 +218,8 @@ export function CommentAiPortraitPanel({
                 />
               </div>
               <p className="text-[11px] text-muted-foreground">
-                无论评论总数多少，最多只采样约 60
-                条热评；工作在后台进程，界面不会被拖死。
+                当前设置 {pages} 页 · {sampleHint}
+                。评论少可改 1–2 页，评论多可改 4–5 页；每个视频单独记住。
               </p>
             </div>
           )}
@@ -153,10 +231,7 @@ export function CommentAiPortraitPanel({
                 type="button"
                 size="sm"
                 variant="outline"
-                onClick={() => {
-                  setData(null);
-                  void run(true);
-                }}
+                onClick={() => void run(true)}
               >
                 重试
               </Button>
@@ -169,12 +244,26 @@ export function CommentAiPortraitPanel({
                 {data.overview}
               </p>
 
-              <p className="text-xs text-muted-foreground">
-                情绪倾向：{data.sentiment}
-                {data.sampleCount > 0
-                  ? ` · 基于约 ${data.sampleCount} 条采样`
-                  : ""}
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                <p>
+                  情绪倾向：{data.sentiment}
+                  {data.sampleCount > 0
+                    ? ` · 基于约 ${data.sampleCount} 条`
+                    : ""}
+                  {data.samplePages ? ` · 采样 ${data.samplePages} 页` : ""}
+                </p>
+                {(data.samplePages ?? pages) !== pages && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-7 text-xs"
+                    onClick={() => void run(true)}
+                  >
+                    按 {pages} 页重新生成
+                  </Button>
+                )}
+              </div>
 
               {data.topics.length > 0 && (
                 <div className="space-y-1.5">
@@ -219,6 +308,16 @@ export function CommentAiPortraitPanel({
                   </ul>
                 </div>
               )}
+
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                className="h-7 px-0 text-xs text-muted-foreground"
+                onClick={() => void run(true)}
+              >
+                按当前 {pages} 页设置重新生成
+              </Button>
             </div>
           )}
         </div>

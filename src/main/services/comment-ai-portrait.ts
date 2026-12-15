@@ -1,6 +1,7 @@
 import type {
   CommentAiPortrait,
   CommentAiPortraitProgress,
+  CommentAiSampleOptions,
   CommentItem,
 } from "@shared/types";
 import { biliApi } from "./bili-api";
@@ -8,15 +9,47 @@ import { aiService } from "./ai-service";
 
 const cache = new Map<string, { at: number; data: CommentAiPortrait }>();
 const CACHE_TTL_MS = 15 * 60 * 1000;
-/** 热评最多拉几页：评论再多也不无限爬，避免拖死 */
-const MAX_PAGES = 3;
-/** 送给模型的文本条数上限（含少量楼中楼） */
-const MAX_LINES = 60;
+const DEFAULT_PAGES = 3;
+const MIN_PAGES = 1;
+const MAX_PAGES_CAP = 5;
+const MIN_LINES = 20;
+const MAX_LINES_CAP = 120;
 
 type ProgressFn = (progress: CommentAiPortraitProgress) => void;
 
-function cacheKey(oid: string | number, type: number): string {
-  return `${type}:${oid}`;
+function clampPages(raw?: number): number {
+  const n = Math.round(Number(raw ?? DEFAULT_PAGES));
+  if (!Number.isFinite(n)) return DEFAULT_PAGES;
+  return Math.min(MAX_PAGES_CAP, Math.max(MIN_PAGES, n));
+}
+
+function defaultLinesForPages(pages: number): number {
+  return Math.min(MAX_LINES_CAP, Math.max(MIN_LINES, pages * 20));
+}
+
+function clampLines(raw: number | undefined, pages: number): number {
+  const fallback = defaultLinesForPages(pages);
+  const n = Math.round(Number(raw ?? fallback));
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(MAX_LINES_CAP, Math.max(MIN_LINES, n));
+}
+
+function resolveSample(sample?: CommentAiSampleOptions): {
+  pages: number;
+  maxLines: number;
+} {
+  const pages = clampPages(sample?.pages);
+  const maxLines = clampLines(sample?.maxLines, pages);
+  return { pages, maxLines };
+}
+
+function cacheKey(
+  oid: string | number,
+  type: number,
+  pages: number,
+  maxLines: number,
+): string {
+  return `${type}:${oid}:p${pages}:l${maxLines}`;
 }
 
 function emit(
@@ -26,7 +59,7 @@ function emit(
   onProgress?.(progress);
 }
 
-function flattenCommentLines(items: CommentItem[]): string[] {
+function flattenCommentLines(items: CommentItem[], maxLines: number): string[] {
   const lines: string[] = [];
   for (const item of items) {
     const name = item.member?.name || String(item.mid);
@@ -40,9 +73,9 @@ function flattenCommentLines(items: CommentItem[]): string[] {
       const rName = reply.member?.name || String(reply.mid);
       lines.push(`  ↳ @${rName}: ${rText.slice(0, 100)}`);
     }
-    if (lines.length >= MAX_LINES) break;
+    if (lines.length >= maxLines) break;
   }
-  return lines.slice(0, MAX_LINES);
+  return lines.slice(0, maxLines);
 }
 
 function asStringArray(value: unknown, max = 8): string[] {
@@ -53,7 +86,11 @@ function asStringArray(value: unknown, max = 8): string[] {
     .slice(0, max);
 }
 
-function parsePortrait(raw: string, sampleCount: number): CommentAiPortrait {
+function parsePortrait(
+  raw: string,
+  sampleCount: number,
+  samplePages: number,
+): CommentAiPortrait {
   const jsonText = raw.match(/\{[\s\S]*\}/)?.[0] ?? "";
   let parsed: Record<string, unknown> = {};
   try {
@@ -80,6 +117,7 @@ function parsePortrait(raw: string, sampleCount: number): CommentAiPortrait {
       sentiment,
       notable: [],
       sampleCount,
+      samplePages,
     };
   }
 
@@ -90,22 +128,25 @@ function parsePortrait(raw: string, sampleCount: number): CommentAiPortrait {
     sentiment,
     notable,
     sampleCount,
+    samplePages,
   };
 }
 
 async function collectHotComments(
   oid: string | number,
   type: number,
+  pages: number,
+  maxLines: number,
   onProgress?: ProgressFn,
 ): Promise<CommentItem[]> {
   const all: CommentItem[] = [];
   let offset = "";
-  for (let page = 1; page <= MAX_PAGES; page++) {
-    const pagePercent = Math.round(8 + (page / MAX_PAGES) * 32);
+  for (let page = 1; page <= pages; page++) {
+    const pagePercent = Math.round(8 + (page / pages) * 32);
     emit(onProgress, {
       percent: pagePercent,
       stage: "sample",
-      message: `正在采样热评（第 ${page}/${MAX_PAGES} 页）…`,
+      message: `正在采样热评（第 ${page}/${pages} 页）…`,
       sampled: all.length,
     });
 
@@ -124,7 +165,7 @@ async function collectHotComments(
       sampled: all.length,
     });
 
-    if (!result.hasMore || all.length >= MAX_LINES) break;
+    if (!result.hasMore || all.length >= maxLines) break;
     offset = result.nextOffset || "";
     if (!offset && page > 1) break;
   }
@@ -136,12 +177,14 @@ export async function buildCommentAiPortrait(
     oid: string | number;
     type?: number;
     title?: string;
+    sample?: CommentAiSampleOptions;
   },
   onProgress?: ProgressFn,
 ): Promise<CommentAiPortrait> {
   const type = Number(input.type ?? 1) || 1;
   const oid = input.oid;
-  const key = cacheKey(oid, type);
+  const { pages, maxLines } = resolveSample(input.sample);
+  const key = cacheKey(oid, type, pages, maxLines);
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < CACHE_TTL_MS) {
     emit(onProgress, {
@@ -166,11 +209,17 @@ export async function buildCommentAiPortrait(
   emit(onProgress, {
     percent: 5,
     stage: "sample",
-    message: "准备采样评论（最多约 60 条热评，与总数无关）…",
+    message: `准备采样：最多 ${pages} 页 / 约 ${maxLines} 条…`,
   });
 
-  const comments = await collectHotComments(oid, type, onProgress);
-  const lines = flattenCommentLines(comments);
+  const comments = await collectHotComments(
+    oid,
+    type,
+    pages,
+    maxLines,
+    onProgress,
+  );
+  const lines = flattenCommentLines(comments, maxLines);
   if (lines.length === 0) {
     const empty: CommentAiPortrait = {
       overview: "当前评论区几乎没有可读文本，暂无法生成画像。",
@@ -179,6 +228,7 @@ export async function buildCommentAiPortrait(
       sentiment: "无数据",
       notable: [],
       sampleCount: 0,
+      samplePages: pages,
     };
     cache.set(key, { at: Date.now(), data: empty });
     emit(onProgress, {
@@ -193,18 +243,17 @@ export async function buildCommentAiPortrait(
   emit(onProgress, {
     percent: 45,
     stage: "analyze",
-    message: `采样完成（${lines.length} 条），正在调用 AI 生成画像…`,
+    message: `采样完成（${lines.length} 条 / ${pages} 页），正在调用 AI…`,
     sampled: lines.length,
   });
 
-  // AI 阶段无法拿真实 token 进度，用轻量心跳把条往前推，避免界面一直停在 45%
   let analyzePercent = 45;
   const heartbeat = setInterval(() => {
     analyzePercent = Math.min(88, analyzePercent + 3);
     emit(onProgress, {
       percent: analyzePercent,
       stage: "analyze",
-      message: `AI 分析中…（已采样 ${lines.length} 条）`,
+      message: `AI 分析中…（${lines.length} 条 / ${pages} 页）`,
       sampled: lines.length,
     });
   }, 1500);
@@ -219,7 +268,7 @@ export async function buildCommentAiPortrait(
 
     const user = [
       input.title ? `内容标题：${input.title}` : "",
-      `评论采样（按热度，共 ${lines.length} 条）：`,
+      `评论采样（按热度，${pages} 页，共 ${lines.length} 条）：`,
       lines.join("\n"),
     ]
       .filter(Boolean)
@@ -235,7 +284,7 @@ export async function buildCommentAiPortrait(
       sampled: lines.length,
     });
 
-    const data = parsePortrait(reply, lines.length);
+    const data = parsePortrait(reply, lines.length, pages);
     cache.set(key, { at: Date.now(), data });
     emit(onProgress, {
       percent: 100,

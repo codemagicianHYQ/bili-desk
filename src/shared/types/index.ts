@@ -62,6 +62,14 @@ export interface VideoAiOutlineSection {
   points: VideoAiOutlinePoint[];
 }
 
+/** 评论区画像采样设置（按稿件可调） */
+export interface CommentAiSampleOptions {
+  /** 热评页数 1–5，默认 3；评论少可设 1–2，评论多可设 4–5 */
+  pages?: number;
+  /** 送给模型的文本条数上限 20–120，默认随页数估算 */
+  maxLines?: number;
+}
+
 /** 评论区 AI 画像 */
 export interface CommentAiPortrait {
   overview: string;
@@ -70,6 +78,8 @@ export interface CommentAiPortrait {
   sentiment: string;
   notable: string[];
   sampleCount: number;
+  /** 本次实际采用的采样设置 */
+  samplePages?: number;
 }
 
 /** 评论区画像生成进度 */
@@ -2789,6 +2799,7 @@ export interface BiliDeskApi {
       oid: string | number;
       type?: number;
       title?: string;
+      sample?: CommentAiSampleOptions;
     }) => Promise<CommentAiPortrait>;
     onCommentPortraitProgress: (
       callback: (progress: CommentAiPortraitProgress) => void,

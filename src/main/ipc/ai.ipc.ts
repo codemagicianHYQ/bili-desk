@@ -47,7 +47,15 @@ export function registerAiIpc(): void {
   );
   ipcMain.handle(
     IPC.AI_COMMENT_PORTRAIT,
-    (event, input: { oid: string | number; type?: number; title?: string }) =>
+    (
+      event,
+      input: {
+        oid: string | number;
+        type?: number;
+        title?: string;
+        sample?: { pages?: number; maxLines?: number };
+      },
+    ) =>
       wrapIpc(() =>
         buildCommentAiPortrait(input ?? { oid: 0 }, (progress) => {
           try {
