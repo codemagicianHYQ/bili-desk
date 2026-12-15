@@ -8,6 +8,11 @@ export type CursorChatResult = {
   model: string;
 };
 
+let storeReady = false;
+let jsonlStore: InstanceType<
+  typeof import("@cursor/sdk").JsonlLocalAgentStore
+> | null = null;
+
 function resolveApiKey(explicit?: string): string | undefined {
   const fromConfig = explicit?.trim();
   if (fromConfig) return fromConfig;
@@ -27,6 +32,18 @@ function hasSdkAuthFile(): boolean {
   }
 }
 
+async function ensureJsonlStore() {
+  if (storeReady && jsonlStore) return jsonlStore;
+  const { Cursor, JsonlLocalAgentStore } = await import("@cursor/sdk");
+  const rootDir = path.join(app.getPath("userData"), "cursor-sdk-store");
+  fs.mkdirSync(rootDir, { recursive: true });
+  jsonlStore = new JsonlLocalAgentStore(rootDir);
+  // Electron 自带 Node 通常没有 node:sqlite；强制用 JSONL，避免默认 SQLite 后端
+  Cursor.configure({ local: { store: jsonlStore } });
+  storeReady = true;
+  return jsonlStore;
+}
+
 /**
  * 用 Cursor SDK 跑一轮「纯文本」对话（tools: []），不改仓库文件。
  * Key 优先级：设置页 apiKey → 环境变量 CURSOR_API_KEY → SDK 本机登录态。
@@ -37,6 +54,7 @@ export async function cursorChat(
   options?: { apiKey?: string; model?: string },
 ): Promise<CursorChatResult> {
   const { Agent } = await import("@cursor/sdk");
+  const store = await ensureJsonlStore();
   const apiKey = resolveApiKey(options?.apiKey);
   const modelId = (options?.model || "composer-2.5").trim() || "composer-2.5";
   const cwd = app.isPackaged ? path.dirname(app.getPath("exe")) : process.cwd();
@@ -55,7 +73,7 @@ export async function cursorChat(
   const result = await Agent.prompt(message, {
     ...(apiKey ? { apiKey } : {}),
     model: { id: modelId },
-    local: { cwd },
+    local: { cwd, store },
     tools: [],
   });
 
@@ -73,4 +91,28 @@ export async function cursorChat(
 
 export function hasCursorCredentials(apiKey?: string): boolean {
   return Boolean(resolveApiKey(apiKey)) || hasSdkAuthFile();
+}
+
+export type CursorModelOption = {
+  id: string;
+  displayName: string;
+  description?: string;
+};
+
+/** 拉取当前账号可用的模型目录（跟 Cursor IDE 侧账号能力对齐） */
+export async function listCursorModels(
+  apiKey?: string,
+): Promise<CursorModelOption[]> {
+  const { Cursor } = await import("@cursor/sdk");
+  await ensureJsonlStore();
+  const key = resolveApiKey(apiKey);
+  const models = await Cursor.models.list(key ? { apiKey: key } : undefined);
+  return (models ?? [])
+    .map((item) => ({
+      id: String(item.id ?? "").trim(),
+      displayName: String(item.displayName || item.id || "").trim(),
+      description: item.description?.trim() || undefined,
+    }))
+    .filter((item) => item.id)
+    .sort((a, b) => a.displayName.localeCompare(b.displayName, "en"));
 }

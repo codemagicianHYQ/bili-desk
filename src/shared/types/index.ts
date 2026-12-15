@@ -2070,6 +2070,13 @@ export interface AiConfig {
   model: string;
 }
 
+/** Cursor SDK 账号可用模型（设置页动态拉取） */
+export interface CursorModelOption {
+  id: string;
+  displayName: string;
+  description?: string;
+}
+
 /** shallow 只判断新关注 / 没判断过的 UP；deep 按当前规则全部重判 */
 export type UpClassifyMode = "shallow" | "deep";
 
@@ -2773,6 +2780,7 @@ export interface BiliDeskApi {
       type?: number;
       title?: string;
     }) => Promise<CommentAiPortrait>;
+    listCursorModels: (apiKey?: string) => Promise<CursorModelOption[]>;
   };
   app: {
     getTheme: () => Promise<Theme>;

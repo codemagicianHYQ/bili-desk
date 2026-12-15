@@ -2,6 +2,7 @@ import { ipcMain } from "electron";
 import { IPC } from "@shared/ipc-channels";
 import { aiService } from "../services/ai-service";
 import { buildCommentAiPortrait } from "../services/comment-ai-portrait";
+import { listCursorModels } from "../services/cursor-ai";
 import { classifyEngine } from "../services/classify-engine";
 import { taxonomyRepo } from "../db/repositories/taxonomy";
 import type { AiConfig, UpClassifyMode } from "@shared/types";
@@ -29,4 +30,9 @@ export function registerAiIpc(): void {
     (_e, input: { oid: string | number; type?: number; title?: string }) =>
       buildCommentAiPortrait(input ?? { oid: 0 }),
   );
+  ipcMain.handle(IPC.AI_CURSOR_MODELS, (_e, apiKey?: string) => {
+    const config = aiService.getConfig();
+    const key = String(apiKey ?? config.apiKey ?? "").trim();
+    return listCursorModels(key || undefined);
+  });
 }

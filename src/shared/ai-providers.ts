@@ -33,7 +33,16 @@ export const AI_PROVIDER_PRESETS: AiProviderPreset[] = [
     description:
       "走本机 Cursor SDK，先跑通评论画像等；Key 可留空（读 CURSOR_API_KEY / SDK 登录）",
     baseUrl: "cursor://sdk",
-    models: ["composer-2.5", "composer-2", "auto"],
+    // 静态兜底；设置页会再调 Cursor.models.list() 拉账号真实目录
+    models: [
+      "auto",
+      "composer-2.5",
+      "claude-4.6-sonnet",
+      "claude-4.6-opus",
+      "gpt-5.2",
+      "gemini-3.1-pro",
+      "grok-4.20",
+    ],
     docsUrl: "https://cursor.com/dashboard/integrations",
     local: true,
     placeholderKey: "cursor_... 或留空",

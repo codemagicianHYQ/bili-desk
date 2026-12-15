@@ -33,14 +33,30 @@ export class AiService {
 
   setConfig(config: Partial<AiConfig>): AiConfig {
     const current = this.getConfig();
+    let provider =
+      config.provider ??
+      current.provider ??
+      inferAiProviderId(config.baseUrl ?? current.baseUrl);
+    const baseUrl = (config.baseUrl ?? current.baseUrl ?? "").trim();
+    // 误点「自定义」但 URL 仍是 cursor://sdk 时，纠正回 cursor，避免 Key 语义混乱
+    if (
+      isCursorProvider(provider, baseUrl) ||
+      baseUrl.startsWith("cursor://")
+    ) {
+      provider = "cursor";
+    }
     const next: AiConfig = {
       ...current,
       ...config,
-      provider:
-        config.provider ??
-        current.provider ??
-        inferAiProviderId(config.baseUrl ?? current.baseUrl),
+      provider,
+      baseUrl: baseUrl || current.baseUrl,
     };
+    // 未显式传入 apiKey 时保留原值；禁止用空串误覆盖已保存的 Key
+    if (!("apiKey" in config)) {
+      next.apiKey = current.apiKey;
+    } else if (!String(config.apiKey ?? "").trim() && current.apiKey) {
+      next.apiKey = current.apiKey;
+    }
     appStore.set("ai", next);
     return next;
   }

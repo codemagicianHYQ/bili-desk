@@ -1,14 +1,15 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { formatDisplayedError } from "@/lib/ipc-error";
-import type { AiConfig, AiProviderId } from "@shared/types";
+import type { AiConfig, AiProviderId, CursorModelOption } from "@shared/types";
 import {
   AI_PROVIDER_PRESETS,
   getAiProviderPreset,
   inferAiProviderId,
+  isCursorProvider,
 } from "@shared/ai-providers";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { Check, ExternalLink, Eye, EyeOff } from "lucide-react";
+import { Check, ExternalLink, Eye, EyeOff, RefreshCw } from "lucide-react";
 
 function emptyAi(): AiConfig {
   return {
@@ -21,11 +22,15 @@ function emptyAi(): AiConfig {
 
 export function AiConfigPanel() {
   const [ai, setAi] = useState<AiConfig>(emptyAi);
+  const [configReady, setConfigReady] = useState(false);
   const [saved, setSaved] = useState(false);
   const [showKey, setShowKey] = useState(false);
   const [customModel, setCustomModel] = useState(false);
   const [testing, setTesting] = useState(false);
   const [testMessage, setTestMessage] = useState("");
+  const [cursorModels, setCursorModels] = useState<CursorModelOption[]>([]);
+  const [loadingModels, setLoadingModels] = useState(false);
+  const [modelsError, setModelsError] = useState("");
 
   useEffect(() => {
     void window.biliDesk.ai.getConfig().then((config) => {
@@ -33,14 +38,70 @@ export function AiConfigPanel() {
       const preset = getAiProviderPreset(provider);
       setAi({ ...config, provider });
       setCustomModel(
-        Boolean(config.model) && !preset.models.includes(config.model),
+        Boolean(config.model) &&
+          !preset.models.includes(config.model) &&
+          provider !== "cursor",
       );
+      setConfigReady(true);
     });
   }, []);
 
   const providerId = (ai.provider ??
     inferAiProviderId(ai.baseUrl)) as AiProviderId;
   const preset = useMemo(() => getAiProviderPreset(providerId), [providerId]);
+  const usingCursor = isCursorProvider(providerId, ai.baseUrl);
+
+  const refreshCursorModels = useCallback(
+    async (keyOverride?: string) => {
+      if (!usingCursor) return;
+      setLoadingModels(true);
+      setModelsError("");
+      try {
+        // 只传 Key 给 list，绝不在刷新时写回空配置（否则会把已保存 Key 冲掉）
+        const key = (keyOverride ?? ai.apiKey).trim() || undefined;
+        const list = await window.biliDesk.ai.listCursorModels(key);
+        setCursorModels(list);
+        if (list.length === 0) {
+          setModelsError("账号下暂无可用模型目录，可手动填写模型 ID");
+        }
+      } catch (err) {
+        setCursorModels([]);
+        setModelsError(
+          formatDisplayedError(err, undefined, "拉取 Cursor 模型列表失败"),
+        );
+      } finally {
+        setLoadingModels(false);
+      }
+    },
+    [ai.apiKey, usingCursor],
+  );
+
+  useEffect(() => {
+    if (!configReady || !usingCursor) {
+      if (!usingCursor) {
+        setCursorModels([]);
+        setModelsError("");
+      }
+      return;
+    }
+    void refreshCursorModels();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [configReady, usingCursor]);
+
+  const modelOptions = useMemo(() => {
+    if (usingCursor && cursorModels.length > 0) {
+      return cursorModels.map((item) => ({
+        id: item.id,
+        label: item.displayName || item.id,
+        title: item.description || item.id,
+      }));
+    }
+    return preset.models.map((id) => ({
+      id,
+      label: id,
+      title: id,
+    }));
+  }, [usingCursor, cursorModels, preset.models]);
 
   const selectProvider = (id: AiProviderId) => {
     const next = getAiProviderPreset(id);
@@ -211,33 +272,50 @@ export function AiConfigPanel() {
         <div className="space-y-1.5 text-sm">
           <div className="flex items-center justify-between gap-2">
             <span className="font-medium">模型</span>
-            {preset.models.length > 0 && (
-              <button
-                type="button"
-                className="text-xs text-primary hover:underline"
-                onClick={() => setCustomModel((v) => !v)}
-              >
-                {customModel ? "选推荐模型" : "手动填写"}
-              </button>
-            )}
+            <div className="flex items-center gap-2">
+              {usingCursor && (
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-1 text-xs text-primary hover:underline disabled:opacity-50"
+                  disabled={loadingModels}
+                  onClick={() => void refreshCursorModels()}
+                >
+                  <RefreshCw
+                    className={cn("h-3 w-3", loadingModels && "animate-spin")}
+                  />
+                  {loadingModels ? "拉取中…" : "刷新模型目录"}
+                </button>
+              )}
+              {modelOptions.length > 0 && (
+                <button
+                  type="button"
+                  className="text-xs text-primary hover:underline"
+                  onClick={() => setCustomModel((v) => !v)}
+                >
+                  {customModel ? "选列表模型" : "手动填写"}
+                </button>
+              )}
+            </div>
           </div>
-          {!customModel && preset.models.length > 0 ? (
-            <div className="flex flex-wrap gap-1.5">
-              {preset.models.map((model) => {
-                const active = ai.model === model;
+          {!customModel && modelOptions.length > 0 ? (
+            <div className="flex max-h-40 flex-wrap gap-1.5 overflow-y-auto">
+              {modelOptions.map((model) => {
+                const active = ai.model === model.id;
                 return (
                   <button
-                    key={model}
+                    key={model.id}
                     type="button"
-                    onClick={() => setAi({ ...ai, model })}
+                    title={model.title}
+                    onClick={() => setAi({ ...ai, model: model.id })}
                     className={cn(
-                      "rounded-lg border px-2.5 py-1.5 font-mono text-xs transition-colors",
+                      "rounded-lg border px-2.5 py-1.5 text-xs transition-colors",
+                      usingCursor ? "" : "font-mono",
                       active
                         ? "border-primary bg-primary/15 text-primary"
                         : "border-border bg-background text-muted-foreground hover:border-primary/40 hover:text-foreground",
                     )}
                   >
-                    {model}
+                    {model.label}
                   </button>
                 );
               })}
@@ -253,6 +331,15 @@ export function AiConfigPanel() {
                   : "model-name"
               }
             />
+          )}
+          {usingCursor && (
+            <p className="text-[11px] text-muted-foreground">
+              列表来自 Cursor.models.list()，与账号套餐一致；保存 Key
+              后点「刷新模型目录」即可同步。也可用手动填写 IDE 里看到的模型 ID。
+            </p>
+          )}
+          {modelsError && (
+            <p className="text-[11px] text-amber-500">{modelsError}</p>
           )}
           {providerId === "doubao" && (
             <p className="text-[11px] text-muted-foreground">

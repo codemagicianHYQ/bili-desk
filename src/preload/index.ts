@@ -1030,6 +1030,8 @@ const api = {
       type?: number;
       title?: string;
     }) => ipcRenderer.invoke(IPC.AI_COMMENT_PORTRAIT, input),
+    listCursorModels: (apiKey?: string) =>
+      ipcRenderer.invoke(IPC.AI_CURSOR_MODELS, apiKey),
   },
   app: {
     getTheme: () => ipcRenderer.invoke(IPC.APP_GET_THEME),
