@@ -17,6 +17,16 @@ for (const stream of [process.stdout, process.stderr]) {
   });
 }
 
+// Cursor SDK 等异步错误若未接到，默认可能直接干掉 Electron；只记日志不退出
+process.on("unhandledRejection", (reason) => {
+  const msg =
+    reason instanceof Error ? reason.stack || reason.message : String(reason);
+  console.error("[unhandledRejection]", msg);
+});
+process.on("uncaughtException", (error) => {
+  console.error("[uncaughtException]", error.stack || error.message);
+});
+
 registerMediaScheme();
 
 // 降低 Electron 被 Cloudflare Turnstile 识别为自动化的概率（AICU 验证窗）

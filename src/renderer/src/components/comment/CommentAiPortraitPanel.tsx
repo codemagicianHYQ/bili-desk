@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 import { Loader2, Sparkles, X } from "lucide-react";
-import type { CommentAiPortrait } from "@shared/types";
+import type {
+  CommentAiPortrait,
+  CommentAiPortraitProgress,
+} from "@shared/types";
 import { Button } from "@/components/ui/button";
 import { extractIpcErrorMessage } from "@/lib/ipc-error";
 import { cn } from "@/lib/utils";
@@ -22,18 +25,31 @@ export function CommentAiPortraitPanel({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [data, setData] = useState<CommentAiPortrait | null>(null);
+  const [progress, setProgress] = useState<CommentAiPortraitProgress | null>(
+    null,
+  );
 
   useEffect(() => {
     setOpen(false);
     setData(null);
     setError("");
+    setProgress(null);
+    setLoading(false);
   }, [oid, type]);
 
-  const run = async () => {
+  const run = async (force = false) => {
     setOpen(true);
-    if (data) return;
+    if (data && !force) return;
     setLoading(true);
     setError("");
+    setProgress({
+      percent: 2,
+      stage: "sample",
+      message: "开始生成评论区画像…",
+    });
+    const stop = window.biliDesk.ai.onCommentPortraitProgress((next) => {
+      setProgress(next);
+    });
     try {
       const result = await window.biliDesk.ai.summarizeComments({
         oid,
@@ -41,9 +57,16 @@ export function CommentAiPortraitPanel({
         title,
       });
       setData(result);
+      setProgress({
+        percent: 100,
+        stage: "done",
+        message: "画像生成完成",
+        sampled: result.sampleCount,
+      });
     } catch (err) {
       setError(extractIpcErrorMessage(err) || "生成评论区画像失败");
     } finally {
+      stop();
       setLoading(false);
     }
   };
@@ -84,10 +107,43 @@ export function CommentAiPortraitPanel({
           </div>
 
           {loading && (
-            <p className="flex items-center gap-2 text-sm text-muted-foreground">
-              <Loader2 className="h-4 w-4 animate-spin" />
-              正在采样热评并生成画像…
-            </p>
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+                  <span className="truncate">
+                    {progress?.message || "正在采样热评并生成画像…"}
+                  </span>
+                </span>
+                <span className="shrink-0 font-mono tabular-nums">
+                  {Math.max(0, Math.min(100, progress?.percent ?? 0))}%
+                </span>
+              </div>
+              <div
+                className="h-2 overflow-hidden rounded-full bg-secondary"
+                role="progressbar"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={Math.max(
+                  0,
+                  Math.min(100, progress?.percent ?? 0),
+                )}
+              >
+                <div
+                  className={cn(
+                    "h-full rounded-full bg-sky-500 transition-[width] duration-500 ease-out",
+                    progress?.stage === "analyze" && "bg-sky-400",
+                  )}
+                  style={{
+                    width: `${Math.max(4, Math.min(100, progress?.percent ?? 4))}%`,
+                  }}
+                />
+              </div>
+              <p className="text-[11px] text-muted-foreground">
+                无论评论总数多少，最多只采样约 60
+                条热评；工作在后台进程，界面不会被拖死。
+              </p>
+            </div>
           )}
 
           {error && !loading && (
@@ -99,7 +155,7 @@ export function CommentAiPortraitPanel({
                 variant="outline"
                 onClick={() => {
                   setData(null);
-                  void run();
+                  void run(true);
                 }}
               >
                 重试

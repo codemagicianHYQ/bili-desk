@@ -6,7 +6,7 @@ import {
   isCursorProvider,
 } from "@shared/ai-providers";
 import type { AiConfig } from "@shared/types";
-import { cursorChat, hasCursorCredentials } from "./cursor-ai";
+import { cursorChat, hasCursorCredentials, normalizeApiKey } from "./cursor-ai";
 
 export class AiService {
   getConfig(): AiConfig {
@@ -56,6 +56,8 @@ export class AiService {
       next.apiKey = current.apiKey;
     } else if (!String(config.apiKey ?? "").trim() && current.apiKey) {
       next.apiKey = current.apiKey;
+    } else if ("apiKey" in config) {
+      next.apiKey = normalizeApiKey(config.apiKey) ?? "";
     }
     appStore.set("ai", next);
     return next;

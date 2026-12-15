@@ -44,6 +44,7 @@ import type {
   FootprintSyncKinds,
   FootprintSyncProgress,
   UpPortraitProgress,
+  CommentAiPortraitProgress,
 } from "@shared/types";
 
 const fullscreenChangeCallbacks = new Set<(on: boolean) => void>();
@@ -1030,6 +1031,18 @@ const api = {
       type?: number;
       title?: string;
     }) => ipcRenderer.invoke(IPC.AI_COMMENT_PORTRAIT, input),
+    onCommentPortraitProgress: (
+      callback: (progress: CommentAiPortraitProgress) => void,
+    ) => {
+      const listener = (
+        _event: Electron.IpcRendererEvent,
+        progress: CommentAiPortraitProgress,
+      ) => callback(progress);
+      ipcRenderer.on(IPC.AI_COMMENT_PORTRAIT_PROGRESS, listener);
+      return () => {
+        ipcRenderer.removeListener(IPC.AI_COMMENT_PORTRAIT_PROGRESS, listener);
+      };
+    },
     listCursorModels: (apiKey?: string) =>
       ipcRenderer.invoke(IPC.AI_CURSOR_MODELS, apiKey),
   },

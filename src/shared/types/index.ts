@@ -72,6 +72,16 @@ export interface CommentAiPortrait {
   sampleCount: number;
 }
 
+/** 评论区画像生成进度 */
+export interface CommentAiPortraitProgress {
+  /** 0-100 */
+  percent: number;
+  stage: "cache" | "sample" | "analyze" | "done" | "error";
+  message: string;
+  /** 已采样条数（采样阶段） */
+  sampled?: number;
+}
+
 export interface VideoAiSummary {
   summary: string;
   outline: VideoAiOutlineSection[];
@@ -2780,6 +2790,9 @@ export interface BiliDeskApi {
       type?: number;
       title?: string;
     }) => Promise<CommentAiPortrait>;
+    onCommentPortraitProgress: (
+      callback: (progress: CommentAiPortraitProgress) => void,
+    ) => () => void;
     listCursorModels: (apiKey?: string) => Promise<CursorModelOption[]>;
   };
   app: {
