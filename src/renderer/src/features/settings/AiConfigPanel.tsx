@@ -12,10 +12,10 @@ import { Check, ExternalLink, Eye, EyeOff } from "lucide-react";
 
 function emptyAi(): AiConfig {
   return {
-    provider: "deepseek",
-    baseUrl: "https://api.deepseek.com/v1",
+    provider: "cursor",
+    baseUrl: "cursor://sdk",
     apiKey: "",
-    model: "deepseek-chat",
+    model: "composer-2.5",
   };
 }
 
@@ -103,8 +103,10 @@ export function AiConfigPanel() {
   return (
     <section className="space-y-5">
       <p className="text-sm text-muted-foreground">
-        选择平台后自动填入官方兼容地址与推荐模型，用于关注 UP 智能分组。未填
-        Key（Ollama 除外）时只跑本地规则。
+        目前可先选「Cursor（试跑）」跑通评论画像等能力；DeepSeek / OpenAI
+        等字段已预留，有 Key 后再填即可。Cursor 的 Key 可留空（读环境变量
+        CURSOR_API_KEY，或本机执行 npm run
+        ai:cursor-login）。未配置可用模型时，UP 分组仍只跑本地规则。
       </p>
 
       <div className="grid gap-2 sm:grid-cols-2">
@@ -161,13 +163,21 @@ export function AiConfigPanel() {
               })
             }
             placeholder={preset.baseUrl || "https://api.example.com/v1"}
-            disabled={providerId !== "custom" && Boolean(preset.baseUrl)}
+            disabled={
+              providerId === "cursor" ||
+              (providerId !== "custom" && Boolean(preset.baseUrl))
+            }
           />
-          {providerId !== "custom" && preset.baseUrl && (
+          {providerId === "cursor" ? (
+            <p className="text-[11px] text-muted-foreground">
+              Cursor 不走 OpenAI 兼容 HTTP，由主进程调用 @cursor/sdk（tools
+              关闭，只返回文本）。
+            </p>
+          ) : providerId !== "custom" && preset.baseUrl ? (
             <p className="text-[11px] text-muted-foreground">
               当前为 {preset.label} 官方地址。若要用中转，请选「自定义」。
             </p>
-          )}
+          ) : null}
         </label>
 
         <label className="block space-y-1.5 text-sm">

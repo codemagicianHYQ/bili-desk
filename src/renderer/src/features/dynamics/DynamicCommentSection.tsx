@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { BinaryImageFile, CommentItem } from "@shared/types";
+import { CommentAiPortraitPanel } from "@/components/comment/CommentAiPortraitPanel";
 import { CommentThread } from "@/components/comment/CommentThread";
 import { useFocusComment } from "@/components/comment/focus-comment";
 import { commentRpid, stripComment } from "@/components/comment/comment-tree";
@@ -21,6 +22,7 @@ type CommentSort = 0 | 2;
 interface DynamicCommentSectionProps {
   oid: string;
   type: number;
+  title?: string;
   replyCount?: number;
   ownerMid?: number;
   focusRpid?: number;
@@ -40,6 +42,7 @@ function closestScrollRoot(start: HTMLElement | null): Element | null {
 export function DynamicCommentSection({
   oid,
   type,
+  title,
   replyCount = 0,
   ownerMid,
   focusRpid = 0,
@@ -325,7 +328,7 @@ export function DynamicCommentSection({
 
   return (
     <section className="space-y-4">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-base font-semibold">
           评论 {total > 0 ? total : ""}
         </h2>
@@ -358,6 +361,10 @@ export function DynamicCommentSection({
           </div>
         )}
       </div>
+
+      {!closed && (
+        <CommentAiPortraitPanel oid={oid} type={type} title={title} />
+      )}
 
       {!closed && (
         <div className="flex gap-3">

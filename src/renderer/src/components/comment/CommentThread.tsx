@@ -13,6 +13,7 @@ import {
 import { EmotePickerButton } from "@/components/comment/EmotePickerButton";
 import { CommentImagePicker } from "@/components/comment/CommentImagePicker";
 import { imageFilesToPayload } from "@/components/comment/comment-images";
+import { UserHoverCard } from "@/components/user/UserHoverCard";
 import { BiliImage } from "@/components/ui/bili-image";
 import { Button } from "@/components/ui/button";
 import { ImageLightbox } from "@/components/ui/image-lightbox";
@@ -392,22 +393,39 @@ export function CommentThread({
       )}
     >
       <div className="bili-cmt-rail">
-        <Link to={`/up/${commentMid}`} className="bili-cmt-avatar">
-          <BiliImage
-            src={item.member.face}
-            alt={item.member.name}
-            className="h-full w-full rounded-full object-cover"
-          />
-        </Link>
+        <UserHoverCard
+          mid={commentMid}
+          name={item.member.name}
+          face={item.member.face}
+          sex={item.member.sex}
+          level={item.member.level}
+          className="bili-cmt-avatar block"
+        >
+          <Link to={`/up/${commentMid}`} className="block h-full w-full">
+            <BiliImage
+              src={item.member.face}
+              alt={item.member.name}
+              className="h-full w-full rounded-full object-cover"
+            />
+          </Link>
+        </UserHoverCard>
       </div>
       <div className="bili-cmt-body min-w-0">
         <div className="flex flex-wrap items-center gap-1.5 text-[13px] leading-5">
-          <Link
-            to={`/up/${commentMid}`}
-            className="font-medium text-foreground hover:text-primary"
+          <UserHoverCard
+            mid={commentMid}
+            name={item.member.name}
+            face={item.member.face}
+            sex={item.member.sex}
+            level={item.member.level}
           >
-            {item.member.name}
-          </Link>
+            <Link
+              to={`/up/${commentMid}`}
+              className="font-medium text-foreground hover:text-primary"
+            >
+              {item.member.name}
+            </Link>
+          </UserHoverCard>
           {isOwner && (
             <span className="rounded bg-[#fb7299] px-1 py-px text-[10px] font-medium leading-4 text-white">
               UP

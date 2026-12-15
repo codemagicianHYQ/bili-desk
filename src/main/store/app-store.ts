@@ -132,10 +132,11 @@ const defaults: StoreSchema = {
   tokenExpiresAt: 0,
   localDb: null,
   ai: {
-    provider: "deepseek",
-    baseUrl: "https://api.deepseek.com/v1",
+    /** 默认 Cursor 试跑；正式 Key 以后可在设置里改 DeepSeek 等 */
+    provider: "cursor",
+    baseUrl: "cursor://sdk",
     apiKey: "",
-    model: "deepseek-chat",
+    model: "composer-2.5",
   },
   localToView: [],
   invalidVideos: [],

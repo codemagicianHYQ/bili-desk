@@ -9,6 +9,7 @@ import {
 } from "@/components/video/charge-badge";
 import { ImageLightbox } from "@/components/ui/image-lightbox";
 import { BiliEmoteText } from "@/components/comment/BiliEmoteText";
+import { UserHoverCard } from "@/components/user/UserHoverCard";
 import { cn, formatCount, formatDuration } from "@/lib/utils";
 import { parseBiliAppPath } from "@shared/utils/bili-app-link";
 import {
@@ -683,12 +684,14 @@ export function DynamicFeedCard({
   };
 
   const authorLink = item.authorMid ? (
-    <Link
-      to={`/up/${item.authorMid}`}
-      className="truncate text-[15px] font-medium text-sky-400 hover:underline"
-    >
-      {authorName}
-    </Link>
+    <UserHoverCard mid={item.authorMid} name={authorName} face={authorFace}>
+      <Link
+        to={`/up/${item.authorMid}`}
+        className="truncate text-[15px] font-medium text-sky-400 hover:underline"
+      >
+        {authorName}
+      </Link>
+    </UserHoverCard>
   ) : (
     <p className="truncate text-[15px] font-medium">{authorName}</p>
   );
@@ -701,17 +704,24 @@ export function DynamicFeedCard({
         </span>
       )}
       {item.authorMid ? (
-        <Link to={`/up/${item.authorMid}`} className="shrink-0">
-          {authorFace ? (
-            <BiliImage
-              src={authorFace}
-              alt={authorName}
-              className="h-11 w-11 rounded-full object-cover ring-1 ring-border"
-            />
-          ) : (
-            <div className="h-11 w-11 rounded-full bg-secondary" />
-          )}
-        </Link>
+        <UserHoverCard
+          mid={item.authorMid}
+          name={authorName}
+          face={authorFace}
+          className="shrink-0"
+        >
+          <Link to={`/up/${item.authorMid}`} className="block">
+            {authorFace ? (
+              <BiliImage
+                src={authorFace}
+                alt={authorName}
+                className="h-11 w-11 rounded-full object-cover ring-1 ring-border"
+              />
+            ) : (
+              <div className="h-11 w-11 rounded-full bg-secondary" />
+            )}
+          </Link>
+        </UserHoverCard>
       ) : authorFace ? (
         <BiliImage
           src={authorFace}

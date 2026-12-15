@@ -43,11 +43,7 @@ function selfMid(): number {
 }
 
 function hasAiConfigured(): boolean {
-  const config = aiService.getConfig();
-  return (
-    Boolean(config.apiKey) ||
-    /11434|localhost|127\.0\.0\.1/i.test(config.baseUrl ?? "")
-  );
+  return aiService.isReady();
 }
 
 export async function fetchAllCollections(

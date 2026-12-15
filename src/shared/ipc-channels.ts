@@ -263,6 +263,7 @@ export const IPC = {
   AI_RUN_UP_CLASSIFY: "ai:run-up-classify",
   AI_UP_CLASSIFY_INFO: "ai:up-classify-info",
   AI_TASK_STATUS: "ai:task-status",
+  AI_COMMENT_PORTRAIT: "ai:comment-portrait",
 
   APP_GET_THEME: "app:get-theme",
   APP_SET_THEME: "app:set-theme",

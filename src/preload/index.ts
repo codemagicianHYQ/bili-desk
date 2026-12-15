@@ -1025,6 +1025,11 @@ const api = {
     getUpClassifyInfo: () => ipcRenderer.invoke(IPC.AI_UP_CLASSIFY_INFO),
     getTaskStatus: (taskId: number) =>
       ipcRenderer.invoke(IPC.AI_TASK_STATUS, taskId),
+    summarizeComments: (input: {
+      oid: string | number;
+      type?: number;
+      title?: string;
+    }) => ipcRenderer.invoke(IPC.AI_COMMENT_PORTRAIT, input),
   },
   app: {
     getTheme: () => ipcRenderer.invoke(IPC.APP_GET_THEME),

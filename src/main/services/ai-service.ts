@@ -1,12 +1,33 @@
 import axios from "axios";
 import { appStore } from "../store/app-store";
-import { getAiProviderPreset, inferAiProviderId } from "@shared/ai-providers";
+import {
+  getAiProviderPreset,
+  inferAiProviderId,
+  isCursorProvider,
+} from "@shared/ai-providers";
 import type { AiConfig } from "@shared/types";
+import { cursorChat, hasCursorCredentials } from "./cursor-ai";
 
 export class AiService {
   getConfig(): AiConfig {
     const raw = appStore.get("ai");
     const provider = raw.provider ?? inferAiProviderId(raw.baseUrl);
+    const keyEmpty = !String(raw.apiKey ?? "").trim();
+    const looksLikeUnsetDeepseek =
+      keyEmpty &&
+      (provider === "deepseek" || !raw.provider) &&
+      (!raw.baseUrl || /deepseek\.com/i.test(raw.baseUrl));
+    // 还没填过第三方 Key 时，自动切到 Cursor 试跑，设置页其它平台字段仍可随时改
+    if (looksLikeUnsetDeepseek) {
+      const migrated: AiConfig = {
+        provider: "cursor",
+        baseUrl: "cursor://sdk",
+        apiKey: "",
+        model: "composer-2.5",
+      };
+      appStore.set("ai", migrated);
+      return migrated;
+    }
     return { ...raw, provider };
   }
 
@@ -24,8 +45,30 @@ export class AiService {
     return next;
   }
 
+  /** 评论画像 / 分组等调用前：是否已具备可用凭据 */
+  isReady(): boolean {
+    const config = this.getConfig();
+    if (isCursorProvider(config.provider, config.baseUrl)) {
+      return hasCursorCredentials(config.apiKey);
+    }
+    const preset = getAiProviderPreset(config.provider);
+    const baseUrl = (config.baseUrl || preset.baseUrl).trim();
+    if (!baseUrl) return false;
+    const isLocal =
+      Boolean(preset.local) || /11434|localhost|127\.0\.0\.1/i.test(baseUrl);
+    return Boolean(config.apiKey) || isLocal;
+  }
+
   async chat(systemPrompt: string, userPrompt: string): Promise<string> {
     const config = this.getConfig();
+    if (isCursorProvider(config.provider, config.baseUrl)) {
+      const { text } = await cursorChat(systemPrompt, userPrompt, {
+        apiKey: config.apiKey,
+        model: config.model,
+      });
+      return text;
+    }
+
     const preset = getAiProviderPreset(config.provider);
     const baseUrl = (config.baseUrl || preset.baseUrl).replace(/\/$/, "");
     if (!baseUrl) {
@@ -69,6 +112,14 @@ export class AiService {
     { ok: true; reply: string } | { ok: false; message: string }
   > {
     try {
+      if (
+        isCursorProvider(this.getConfig().provider, this.getConfig().baseUrl)
+      ) {
+        const config = this.getConfig();
+        if (!hasCursorCredentials(config.apiKey)) {
+          // 仍尝试：可能有 SDK 登录态
+        }
+      }
       const reply = await this.chat(
         "你是连通性测试助手。只回复两个字：成功",
         "ping",
@@ -92,9 +143,16 @@ export class AiService {
         ax.message ||
         "请求失败";
       const status = ax.response?.status;
+      const hint = /api.?key|auth|401|未登录|CURSOR_API_KEY/i.test(
+        String(apiMsg),
+      )
+        ? "（可在设置填 Cursor Key，或运行 npm run ai:cursor-login）"
+        : "";
       return {
         ok: false,
-        message: status ? `[${status}] ${apiMsg}` : String(apiMsg),
+        message: status
+          ? `[${status}] ${apiMsg}${hint}`
+          : `${String(apiMsg)}${hint}`,
       };
     }
   }

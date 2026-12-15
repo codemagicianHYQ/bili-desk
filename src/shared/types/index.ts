@@ -62,6 +62,16 @@ export interface VideoAiOutlineSection {
   points: VideoAiOutlinePoint[];
 }
 
+/** 评论区 AI 画像 */
+export interface CommentAiPortrait {
+  overview: string;
+  topics: string[];
+  keyPoints: string[];
+  sentiment: string;
+  notable: string[];
+  sampleCount: number;
+}
+
 export interface VideoAiSummary {
   summary: string;
   outline: VideoAiOutlineSection[];
@@ -837,6 +847,8 @@ export interface UpProfile {
   videos: number;
   /** 用户等级 0-6 */
   level?: number;
+  /** 男 / 女 / 保密 */
+  sex?: string;
   /** 认证说明，如「加拿大歌手」 */
   officialDesc?: string;
   /** 0 个人认证（黄标），1 机构认证（蓝标） */
@@ -2756,6 +2768,11 @@ export interface BiliDeskApi {
     runUpClassification: (mode?: UpClassifyMode) => Promise<{ taskId: number }>;
     getUpClassifyInfo: () => Promise<UpClassifyInfo>;
     getTaskStatus: (taskId: number) => Promise<ClassificationTask | null>;
+    summarizeComments: (input: {
+      oid: string | number;
+      type?: number;
+      title?: string;
+    }) => Promise<CommentAiPortrait>;
   };
   app: {
     getTheme: () => Promise<Theme>;

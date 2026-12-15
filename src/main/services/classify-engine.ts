@@ -103,11 +103,7 @@ function sleep(ms: number): Promise<void> {
 }
 
 function hasAiConfigured(): boolean {
-  const config = aiService.getConfig();
-  return (
-    Boolean(config.apiKey) ||
-    /11434|localhost|127\.0\.0\.1/i.test(config.baseUrl ?? "")
-  );
+  return aiService.isReady();
 }
 
 type FollowingUp = Awaited<ReturnType<typeof biliApi.getAllFollowings>>[number];

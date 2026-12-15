@@ -7845,6 +7845,8 @@ class BiliApiService {
       accData?.live_room,
     );
 
+    const sexRaw = String(card?.sex ?? accData?.sex ?? "").trim();
+
     return {
       mid,
       name: (card?.name as string) ?? "",
@@ -7858,6 +7860,7 @@ class BiliApiService {
       following: (stat?.following as number) ?? (card?.friend as number) ?? 0,
       videos,
       level: Number(levelInfo?.current_level ?? accData?.level ?? 0) || 0,
+      sex: sexRaw || undefined,
       officialDesc: officialDesc || undefined,
       officialType,
       likes: Number(payload?.like_num ?? upstat?.likes ?? 0) || 0,

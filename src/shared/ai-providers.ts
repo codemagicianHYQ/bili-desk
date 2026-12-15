@@ -1,6 +1,7 @@
 /** OpenAI 兼容接口的主流平台预设（设置页 + 主进程共用） */
 
 export type AiProviderId =
+  | "cursor"
   | "deepseek"
   | "openai"
   | "qwen"
@@ -26,6 +27,17 @@ export interface AiProviderPreset {
 }
 
 export const AI_PROVIDER_PRESETS: AiProviderPreset[] = [
+  {
+    id: "cursor",
+    label: "Cursor（试跑）",
+    description:
+      "走本机 Cursor SDK，先跑通评论画像等；Key 可留空（读 CURSOR_API_KEY / SDK 登录）",
+    baseUrl: "cursor://sdk",
+    models: ["composer-2.5", "composer-2", "auto"],
+    docsUrl: "https://cursor.com/dashboard/integrations",
+    local: true,
+    placeholderKey: "cursor_... 或留空",
+  },
   {
     id: "deepseek",
     label: "DeepSeek",
@@ -131,6 +143,7 @@ export function getAiProviderPreset(
 export function inferAiProviderId(baseUrl: string): AiProviderId {
   const url = baseUrl.trim().toLowerCase();
   if (!url) return "custom";
+  if (url.startsWith("cursor://") || url.includes("cursor.sh")) return "cursor";
   if (url.includes("deepseek.com")) return "deepseek";
   if (url.includes("api.openai.com")) return "openai";
   if (url.includes("dashscope.aliyuncs.com")) return "qwen";
@@ -140,4 +153,14 @@ export function inferAiProviderId(baseUrl: string): AiProviderId {
   if (url.includes("siliconflow")) return "siliconflow";
   if (url.includes("11434") || url.includes("ollama")) return "ollama";
   return "custom";
+}
+
+/** 是否走 Cursor SDK（非 OpenAI 兼容 HTTP） */
+export function isCursorProvider(
+  provider: AiProviderId | string | undefined,
+  baseUrl?: string,
+): boolean {
+  if (provider === "cursor") return true;
+  const url = (baseUrl ?? "").trim().toLowerCase();
+  return url.startsWith("cursor://");
 }

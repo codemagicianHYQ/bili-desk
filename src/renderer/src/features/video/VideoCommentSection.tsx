@@ -7,6 +7,7 @@ import {
   type RefObject,
 } from "react";
 import type { BinaryImageFile, CommentItem } from "@shared/types";
+import { CommentAiPortraitPanel } from "@/components/comment/CommentAiPortraitPanel";
 import { CommentThread } from "@/components/comment/CommentThread";
 import { useFocusComment } from "@/components/comment/focus-comment";
 import { commentRpid, stripComment } from "@/components/comment/comment-tree";
@@ -28,6 +29,7 @@ import { Loader2 } from "lucide-react";
 interface VideoCommentSectionProps {
   aid: number;
   bvid?: string;
+  title?: string;
   ownerMid?: number;
   replyCount?: number;
   scrollRootRef?: RefObject<HTMLElement | null>;
@@ -54,6 +56,7 @@ function estimateCommentSize(item: CommentItem): number {
 export function VideoCommentSection({
   aid,
   bvid,
+  title,
   ownerMid,
   replyCount = 0,
   scrollRootRef,
@@ -379,6 +382,8 @@ export function VideoCommentSection({
           </div>
         )}
       </div>
+
+      {!closed && <CommentAiPortraitPanel oid={aid} type={1} title={title} />}
 
       {!closed && (
         <div className="space-y-2">

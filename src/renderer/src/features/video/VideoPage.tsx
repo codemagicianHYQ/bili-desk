@@ -753,6 +753,7 @@ export function VideoPage({ bvid, active = true }: VideoPageProps) {
                   <VideoCommentSection
                     aid={video.aid}
                     bvid={video.bvid || bvid}
+                    title={video.title}
                     ownerMid={video.owner.mid}
                     replyCount={video.stat.reply}
                     scrollRootRef={scrollRef}
