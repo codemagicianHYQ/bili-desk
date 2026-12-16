@@ -13,6 +13,7 @@ import { TOVIEW_MAX, useWatchLaterStore } from "@/stores/watch-later-store";
 import { VideoCard } from "@/components/video/VideoCard";
 import { useChargeOnlyFilter } from "@/components/video/charge-badge";
 import { Button } from "@/components/ui/button";
+import { SlidingTrack } from "@/components/ui/sliding-track";
 import { PaginationBar } from "@/components/ui/pagination-bar";
 import { cn, formatDuration } from "@/lib/utils";
 import {
@@ -384,14 +385,20 @@ export function WatchLaterPage() {
       <div className="shrink-0 space-y-3 border-b border-border px-6 py-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3">
-            <div className="flex rounded-lg bg-secondary p-1">
+            <SlidingTrack
+              activeId={tab}
+              indicator="segment"
+              className="flex rounded-lg bg-secondary p-1"
+              pillClassName="!rounded-md"
+            >
               <button
                 type="button"
+                data-slide-id="official"
                 onClick={() => setTab("official")}
                 className={cn(
-                  "rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
+                  "relative z-[1] rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
                   tab === "official"
-                    ? "bg-background text-foreground shadow-sm"
+                    ? "text-foreground"
                     : "text-muted-foreground hover:text-foreground",
                 )}
               >
@@ -400,18 +407,19 @@ export function WatchLaterPage() {
               </button>
               <button
                 type="button"
+                data-slide-id="local"
                 onClick={() => setTab("local")}
                 className={cn(
-                  "rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
+                  "relative z-[1] rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
                   tab === "local"
-                    ? "bg-background text-foreground shadow-sm"
+                    ? "text-foreground"
                     : "text-muted-foreground hover:text-foreground",
                 )}
               >
                 本地
                 {localCount > 0 ? ` ${localCount}` : ""}
               </button>
-            </div>
+            </SlidingTrack>
             <p className="text-sm text-muted-foreground">
               {isLocalTab
                 ? `共 ${count} 个视频 · 保存在本机，不占用官方 1000 上限`

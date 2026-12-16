@@ -8,6 +8,7 @@ import { EmotePickerButton } from "@/components/comment/EmotePickerButton";
 import { CommentImagePicker } from "@/components/comment/CommentImagePicker";
 import { imageFilesToPayload } from "@/components/comment/comment-images";
 import { Button } from "@/components/ui/button";
+import { SlidingTrack } from "@/components/ui/sliding-track";
 import { useReplyEmotes } from "@/hooks/use-reply-emotes";
 import { cn } from "@/lib/utils";
 import {
@@ -333,13 +334,14 @@ export function DynamicCommentSection({
           评论 {total > 0 ? total : ""}
         </h2>
         {!closed && (
-          <div className="flex gap-2 text-sm">
+          <SlidingTrack activeId={String(sort)} className="flex gap-2 text-sm">
             <button
               type="button"
+              data-slide-id="0"
               className={cn(
-                "rounded-full px-3 py-1 transition-colors",
+                "relative z-[1] rounded-full px-3 py-1 transition-colors",
                 sort === 0
-                  ? "bg-primary/15 text-primary"
+                  ? "text-primary"
                   : "text-muted-foreground hover:text-foreground",
               )}
               onClick={() => setSort(0)}
@@ -348,17 +350,18 @@ export function DynamicCommentSection({
             </button>
             <button
               type="button"
+              data-slide-id="2"
               className={cn(
-                "rounded-full px-3 py-1 transition-colors",
+                "relative z-[1] rounded-full px-3 py-1 transition-colors",
                 sort === 2
-                  ? "bg-primary/15 text-primary"
+                  ? "text-primary"
                   : "text-muted-foreground hover:text-foreground",
               )}
               onClick={() => setSort(2)}
             >
               最新
             </button>
-          </div>
+          </SlidingTrack>
         )}
       </div>
 

@@ -4,6 +4,7 @@ import {
   UNGROUPED_COLLECTION_L1,
   collectionGroupKey,
 } from "@shared/utils/collection-groups";
+import { SlidingTrack } from "@/components/ui/sliding-track";
 import { cn } from "@/lib/utils";
 import {
   ChevronDown,
@@ -124,9 +125,16 @@ export function CollectionGroupTree({
 
   const rowClass = (active: boolean) =>
     cn(
-      "flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm transition-colors",
-      active ? "bg-primary/10 text-primary" : "hover:bg-secondary",
+      "relative z-[1] flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm transition-colors",
+      active ? "text-primary" : "hover:bg-secondary",
     );
+
+  const slideId =
+    selection.l1 == null
+      ? "all"
+      : selection.l2
+        ? `l2:${selection.l1}/${selection.l2}`
+        : `l1:${selection.l1}`;
 
   const toggle = (name: string) =>
     setCollapsed((prev) => {
@@ -141,9 +149,10 @@ export function CollectionGroupTree({
     setCollapsed(allCollapsed ? new Set() : new Set(tree.map((l1) => l1.name)));
 
   return (
-    <div className="space-y-0.5">
+    <SlidingTrack activeId={slideId} className="space-y-0.5">
       <button
         type="button"
+        data-slide-id="all"
         className={rowClass(selection.l1 == null)}
         onClick={() => onSelect({ l1: null, l2: null })}
       >
@@ -176,6 +185,7 @@ export function CollectionGroupTree({
             <div
               role="button"
               tabIndex={0}
+              data-slide-id={`l1:${l1.name}`}
               className={cn(
                 rowClass(selection.l1 === l1.name && selection.l2 == null),
                 "font-medium",
@@ -222,6 +232,7 @@ export function CollectionGroupTree({
                       key={l2.name}
                       role="button"
                       tabIndex={0}
+                      data-slide-id={`l2:${l1.name}/${l2.name}`}
                       className={rowClass(
                         selection.l1 === l1.name && selection.l2 === l2.name,
                       )}
@@ -259,6 +270,7 @@ export function CollectionGroupTree({
       {ungrouped > 0 && (
         <button
           type="button"
+          data-slide-id={`l1:${UNGROUPED_COLLECTION_L1}`}
           className={rowClass(selection.l1 === UNGROUPED_COLLECTION_L1)}
           onClick={() => onSelect({ l1: UNGROUPED_COLLECTION_L1, l2: null })}
         >
@@ -267,6 +279,6 @@ export function CollectionGroupTree({
           <span className="text-xs text-muted-foreground">{ungrouped}</span>
         </button>
       )}
-    </div>
+    </SlidingTrack>
   );
 }

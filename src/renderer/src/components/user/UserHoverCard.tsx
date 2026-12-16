@@ -233,10 +233,11 @@ export function UserHoverCard({
           <div
             ref={panelRef}
             data-user-hover={cardId}
+            data-glass-popover=""
             role="dialog"
             aria-label={`${displayName} 的资料卡`}
             className={cn(
-              "fixed overflow-hidden rounded-xl border border-border bg-card shadow-2xl",
+              "bili-glass fixed overflow-hidden rounded-xl border border-border bg-card shadow-2xl",
               APP_OVERLAY_ZCLASS,
             )}
             style={{
@@ -351,9 +352,7 @@ export function UserHoverCard({
                     : profile?.sign?.trim() || "这个人很懒，什么都没有写~"}
                 </p>
 
-                {error && (
-                  <p className="text-[11px] text-red-400">{error}</p>
-                )}
+                {error && <p className="text-[11px] text-red-400">{error}</p>}
               </div>
             </div>
           </div>

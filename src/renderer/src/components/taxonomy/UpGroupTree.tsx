@@ -15,6 +15,7 @@ import type {
   UpGroupTreeNode,
 } from "@shared/types";
 import { InlineRenameInput } from "@/components/ui/inline-rename-input";
+import { SlidingTrack } from "@/components/ui/sliding-track";
 import { cn } from "@/lib/utils";
 
 interface UpGroupTreeProps {
@@ -29,7 +30,16 @@ interface UpGroupTreeProps {
 
 type DragItem = { id: number; parentId: number | null };
 
+function upGroupSlideId(
+  level: UpGroupSelectionLevel,
+  id: number | null,
+): string {
+  if (level === "uncategorized") return "uncategorized";
+  return `${level}:${id ?? "none"}`;
+}
+
 function GroupRow({
+  slideId,
   name,
   count,
   active,
@@ -49,6 +59,7 @@ function GroupRow({
   onDrop,
   onDragEnd,
 }: {
+  slideId: string;
   name: string;
   count?: number;
   active: boolean;
@@ -70,14 +81,15 @@ function GroupRow({
 }) {
   return (
     <div
+      data-slide-id={slideId}
       draggable={draggable && !renaming}
       onDragStart={onDragStart}
       onDragOver={onDragOver}
       onDrop={onDrop}
       onDragEnd={onDragEnd}
       className={cn(
-        "group relative flex items-center gap-1 rounded-lg pr-1 transition-colors",
-        active ? "bg-primary/10 text-primary" : "hover:bg-secondary",
+        "group relative z-[1] flex items-center gap-1 rounded-lg pr-1 transition-colors",
+        active ? "text-primary" : "hover:bg-secondary",
         dropHint === "before" &&
           "before:absolute before:inset-x-2 before:-top-px before:h-0.5 before:rounded before:bg-primary",
         dropHint === "after" &&
@@ -275,7 +287,10 @@ export function UpGroupTree({
     dropTarget?.id === id ? (dropTarget.after ? "after" : "before") : null;
 
   return (
-    <div className="space-y-0.5">
+    <SlidingTrack
+      activeId={upGroupSlideId(selection.level, selection.id)}
+      className="space-y-0.5"
+    >
       {tree.length > 0 && (
         <div className="flex items-center gap-0.5 px-1 pb-1 text-[11px] text-muted-foreground">
           <button
@@ -316,6 +331,7 @@ export function UpGroupTree({
       )}
 
       <GroupRow
+        slideId={upGroupSlideId("uncategorized", null)}
         name="未分组"
         count={uncategorizedCount}
         active={isActive("uncategorized", null)}
@@ -326,6 +342,7 @@ export function UpGroupTree({
       {tree.map((l1) => (
         <div key={l1.id}>
           <GroupRow
+            slideId={upGroupSlideId("l1", l1.id)}
             name={l1.name}
             count={l1.count}
             active={isActive("l1", l1.id)}
@@ -354,6 +371,7 @@ export function UpGroupTree({
             l1.children.map((l2) => (
               <GroupRow
                 key={l2.id}
+                slideId={upGroupSlideId("l2", l2.id)}
                 name={l2.name}
                 count={l2.count}
                 active={isActive("l2", l2.id)}
@@ -374,6 +392,6 @@ export function UpGroupTree({
             ))}
         </div>
       ))}
-    </div>
+    </SlidingTrack>
   );
 }

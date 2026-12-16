@@ -5,6 +5,7 @@ import { Loader2, Radio } from "lucide-react";
 import type { SearchLiveItem, SearchLiveOrder } from "@shared/types";
 import { BiliImage } from "@/components/ui/bili-image";
 import { Button } from "@/components/ui/button";
+import { SlidingTrack } from "@/components/ui/sliding-track";
 import { PaginationBar } from "@/components/ui/pagination-bar";
 import { cn, formatCount } from "@/lib/utils";
 
@@ -109,23 +110,27 @@ export function SearchLivePanel({
 
   return (
     <div>
-      <div className="flex flex-wrap gap-2 border-b border-border px-6 py-3">
+      <SlidingTrack
+        activeId={order}
+        className="flex flex-wrap gap-2 border-b border-border px-6 py-3"
+      >
         {ORDER_OPTIONS.map((option) => (
           <button
             key={option.value}
             type="button"
+            data-slide-id={option.value}
             onClick={() => setOrder(option.value)}
             className={cn(
-              "rounded-md px-2.5 py-1 text-xs transition-colors",
+              "relative z-[1] rounded-md px-2.5 py-1 text-xs transition-colors",
               order === option.value
-                ? "bg-primary/15 text-primary"
-                : "text-muted-foreground hover:bg-secondary hover:text-foreground",
+                ? "text-primary"
+                : "text-muted-foreground hover:text-foreground",
             )}
           >
             {option.label}
           </button>
         ))}
-      </div>
+      </SlidingTrack>
 
       {loading && rooms.length === 0 ? (
         <p className="flex items-center justify-center py-16 text-sm text-muted-foreground">

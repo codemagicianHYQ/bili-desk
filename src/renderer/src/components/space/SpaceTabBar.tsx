@@ -1,4 +1,5 @@
 import type { ComponentType } from "react";
+import { SlidingTrack } from "@/components/ui/sliding-track";
 import { cn } from "@/lib/utils";
 
 export interface SpaceTab<T extends string> {
@@ -26,7 +27,9 @@ export function SpaceTabBar<T extends string>({
   className?: string;
 }) {
   return (
-    <div
+    <SlidingTrack
+      activeId={value}
+      indicator="underline"
       className={cn(
         "scrollbar-none flex items-end gap-8 overflow-x-auto overflow-y-hidden border-b border-border",
         className,
@@ -39,9 +42,10 @@ export function SpaceTabBar<T extends string>({
           <button
             key={item.id}
             type="button"
+            data-slide-id={item.id}
             onClick={() => onChange(item.id)}
             className={cn(
-              "relative shrink-0 px-1 pb-3 pt-2.5 text-sm transition-colors",
+              "relative z-[1] shrink-0 px-1 pb-3 pt-2.5 text-sm transition-colors",
               active
                 ? "font-medium text-primary"
                 : "text-muted-foreground hover:text-foreground",
@@ -56,16 +60,9 @@ export function SpaceTabBar<T extends string>({
                 </span>
               ) : null}
             </span>
-            <span
-              aria-hidden
-              className={cn(
-                "absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-primary transition-opacity",
-                active ? "opacity-100" : "opacity-0",
-              )}
-            />
           </button>
         );
       })}
-    </div>
+    </SlidingTrack>
   );
 }

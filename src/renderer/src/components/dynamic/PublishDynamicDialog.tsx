@@ -287,7 +287,11 @@ export function PublishDynamicDialog({
               className="w-full resize-none rounded-xl border border-border bg-background px-3 py-2 text-sm outline-none focus:border-primary/50"
             />
             {inlineMention && inlineHits.length > 0 && (
-              <ul className="absolute left-2 right-2 top-full z-10 mt-1 max-h-60 overflow-y-auto rounded-xl bg-card py-1 shadow-2xl ring-1 ring-border">
+              <ul
+                data-glass-popover=""
+                role="listbox"
+                className="absolute left-2 right-2 top-full z-10 mt-1 max-h-60 overflow-y-auto rounded-xl bg-card py-1 shadow-2xl ring-1 ring-border"
+              >
                 {inlineHits.map((user, index) => (
                   <li key={user.mid}>
                     <button

@@ -8,6 +8,7 @@ import type {
 import { SearchUserCard } from "@/components/search/SearchUserCard";
 import { PaginationBar } from "@/components/ui/pagination-bar";
 import { Button } from "@/components/ui/button";
+import { SlidingTrack } from "@/components/ui/sliding-track";
 import { cn } from "@/lib/utils";
 import { useFollowedMidSet } from "@/lib/use-followed-mids";
 import { Loader2 } from "lucide-react";
@@ -119,40 +120,42 @@ export function SearchUserPanel({ keyword, active }: SearchUserPanelProps) {
   return (
     <div>
       <div className="space-y-2 border-b border-border px-6 py-3">
-        <div className="flex flex-wrap gap-2">
+        <SlidingTrack activeId={order} className="flex flex-wrap gap-2">
           {ORDER_OPTIONS.map((option) => (
             <button
               key={option.value}
               type="button"
+              data-slide-id={option.value}
               onClick={() => setOrder(option.value)}
               className={cn(
-                "rounded-md px-2.5 py-1 text-xs transition-colors",
+                "relative z-[1] rounded-md px-2.5 py-1 text-xs transition-colors",
                 order === option.value
-                  ? "bg-primary/15 text-primary"
-                  : "text-muted-foreground hover:bg-secondary hover:text-foreground",
+                  ? "text-primary"
+                  : "text-muted-foreground hover:text-foreground",
               )}
             >
               {option.label}
             </button>
           ))}
-        </div>
-        <div className="flex flex-wrap gap-2">
+        </SlidingTrack>
+        <SlidingTrack activeId={String(userType)} className="flex flex-wrap gap-2">
           {USER_TYPE_OPTIONS.map((option) => (
             <button
               key={option.value}
               type="button"
+              data-slide-id={String(option.value)}
               onClick={() => setUserType(option.value)}
               className={cn(
-                "rounded-md px-2.5 py-1 text-xs transition-colors",
+                "relative z-[1] rounded-md px-2.5 py-1 text-xs transition-colors",
                 userType === option.value
-                  ? "bg-primary/15 text-primary"
-                  : "text-muted-foreground hover:bg-secondary hover:text-foreground",
+                  ? "text-primary"
+                  : "text-muted-foreground hover:text-foreground",
               )}
             >
               {option.label}
             </button>
           ))}
-        </div>
+        </SlidingTrack>
       </div>
 
       {loading && users.length === 0 ? (

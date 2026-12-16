@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { BiliImage } from "@/components/ui/bili-image";
 import { HomeGridLayoutPicker } from "@/components/layout/HomeGridLayoutPicker";
 import { ThemeCustomizer } from "@/components/layout/ThemeCustomizer";
+import { SlidingTrack } from "@/components/ui/sliding-track";
 import { useAppStore } from "@/stores/app-store";
 import { useFavoritesStore } from "@/stores/favorites-store";
 import { useFollowingStore } from "@/stores/following-store";
@@ -213,23 +214,28 @@ export function TopBar({ title, subtitle }: TopBarProps) {
         </div>
 
         {isHome && (
-          <div className="flex shrink-0 items-center gap-0.5 rounded-lg bg-secondary/50 p-0.5">
+          <SlidingTrack
+            activeId={homeTab}
+            indicator="segment"
+            className="flex shrink-0 items-center gap-0.5 rounded-full bg-secondary/50 p-0.5"
+          >
             {homeTabs.map((tab) => (
               <button
                 key={tab.id}
                 type="button"
+                data-slide-id={tab.id}
                 onClick={() => setHomeTab(tab.id)}
                 className={cn(
-                  "rounded-md px-3 py-1 text-sm font-medium transition-colors",
+                  "relative z-[1] rounded-full px-3.5 py-1 text-sm font-medium transition-colors duration-200",
                   homeTab === tab.id
-                    ? "bg-background text-foreground shadow-sm"
+                    ? "text-foreground"
                     : "text-muted-foreground hover:text-foreground",
                 )}
               >
                 {tab.label}
               </button>
             ))}
-          </div>
+          </SlidingTrack>
         )}
       </div>
 

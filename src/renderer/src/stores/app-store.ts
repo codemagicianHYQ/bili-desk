@@ -187,9 +187,9 @@ export function applyUiCustomization(opts: {
   const t = clamp(opts.uiTransparency, 0, 100) / 100;
   const c = clamp(opts.textContrast, 0, 100) / 100;
   // 越高越透：chrome / panel / card alpha 越低
-  root.style.setProperty("--ui-chrome-alpha", lerp(0.14, 0.02, t).toFixed(3));
-  root.style.setProperty("--ui-panel-alpha", lerp(0.08, 0.008, t).toFixed(3));
-  root.style.setProperty("--ui-card-alpha", lerp(0.2, 0.05, t).toFixed(3));
+  root.style.setProperty("--ui-chrome-alpha", lerp(0.2, 0.06, t).toFixed(3));
+  root.style.setProperty("--ui-panel-alpha", lerp(0.1, 0.02, t).toFixed(3));
+  root.style.setProperty("--ui-card-alpha", lerp(0.28, 0.1, t).toFixed(3));
   root.style.setProperty("--ui-text-contrast", c.toFixed(3));
   root.style.setProperty("--ui-text-shadow", (0.25 + 0.55 * c).toFixed(3));
 

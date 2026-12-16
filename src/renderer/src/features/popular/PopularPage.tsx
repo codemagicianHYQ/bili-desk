@@ -27,6 +27,7 @@ import {
 import { BiliImage } from "@/components/ui/bili-image";
 import { Button } from "@/components/ui/button";
 import { PaginationBar } from "@/components/ui/pagination-bar";
+import { SlidingTrack } from "@/components/ui/sliding-track";
 import { useAppStore } from "@/stores/app-store";
 import { useFollowingStore } from "@/stores/following-store";
 import { notifyRefreshDone } from "@/lib/page-refresh";
@@ -557,7 +558,11 @@ export function PopularPage() {
   return (
     <div className="flex h-full flex-col">
       <div className="border-b border-border px-6 pt-4">
-        <div className="flex flex-wrap gap-1">
+        <SlidingTrack
+          activeId={tab}
+          indicator="underline"
+          className="flex flex-wrap gap-1"
+        >
           {TABS.map((item) => {
             const Icon = item.icon;
             const active = tab === item.id;
@@ -565,14 +570,15 @@ export function PopularPage() {
               <button
                 key={item.id}
                 type="button"
+                data-slide-id={item.id}
                 onClick={() => {
                   setTab(item.id);
                   if (scrollRef.current) scrollRef.current.scrollTop = 0;
                 }}
                 className={cn(
-                  "flex items-center gap-2 rounded-t-lg px-3 py-2 text-sm transition-colors",
+                  "relative z-[1] flex items-center gap-2 rounded-t-lg px-3 py-2 text-sm transition-colors",
                   active
-                    ? "border-b-2 border-primary text-foreground"
+                    ? "text-foreground"
                     : "text-muted-foreground hover:text-foreground",
                 )}
               >
@@ -588,7 +594,7 @@ export function PopularPage() {
               </button>
             );
           })}
-        </div>
+        </SlidingTrack>
 
         <div className="flex flex-wrap items-center justify-between gap-3 py-3">
           <p className="text-xs text-muted-foreground">
@@ -629,29 +635,34 @@ export function PopularPage() {
         </div>
 
         {tab === "ranking" ? (
-          <div className="flex flex-wrap gap-1.5 pb-3">
+          <SlidingTrack
+            activeId={String(rankingRid)}
+            className="flex flex-wrap gap-1.5 pb-3"
+          >
             {RANKING_PARTITIONS.map((item) => (
               <button
                 key={item.rid}
                 type="button"
+                data-slide-id={String(item.rid)}
                 onClick={() => setRankingRid(item.rid)}
                 className={cn(
-                  "rounded-full px-2.5 py-1 text-xs transition-colors",
+                  "relative z-[1] rounded-full px-2.5 py-1 text-xs transition-colors",
                   rankingRid === item.rid
-                    ? "bg-primary text-primary-foreground"
+                    ? "text-primary"
                     : "bg-secondary text-muted-foreground hover:text-foreground",
                 )}
               >
                 {item.label}
               </button>
             ))}
-          </div>
+          </SlidingTrack>
         ) : null}
 
         {tab === "popular" && popularVideos.length > 0 ? (
           <div className="space-y-2 pb-3">
             <div className="flex items-start gap-1.5">
-            <div
+            <SlidingTrack
+              activeId={partition ?? "all"}
               className={cn(
                 "flex min-w-0 flex-1 flex-wrap items-center gap-1.5",
                 filtersCollapsed && "max-h-6 overflow-hidden",
@@ -659,14 +670,15 @@ export function PopularPage() {
             >
               <button
                 type="button"
+                data-slide-id="all"
                 onClick={() => {
                   setPartition(null);
                   setSubPartition(null);
                 }}
                 className={cn(
-                  "rounded-full px-2.5 py-1 text-xs transition-colors",
+                  "relative z-[1] rounded-full px-2.5 py-1 text-xs transition-colors",
                   partition === null
-                    ? "bg-primary text-primary-foreground"
+                    ? "text-primary"
                     : "bg-secondary text-muted-foreground hover:text-foreground",
                 )}
               >
@@ -682,21 +694,22 @@ export function PopularPage() {
                 <button
                   key={name}
                   type="button"
+                  data-slide-id={name}
                   onClick={() => {
                     setPartition(name);
                     setSubPartition(null);
                   }}
                   className={cn(
-                    "rounded-full px-2.5 py-1 text-xs transition-colors",
+                    "relative z-[1] rounded-full px-2.5 py-1 text-xs transition-colors",
                     partition === name
-                      ? "bg-primary text-primary-foreground"
+                      ? "text-primary"
                       : "bg-secondary text-muted-foreground hover:text-foreground",
                   )}
                 >
                   {name} {count}
                 </button>
               ))}
-            </div>
+            </SlidingTrack>
             <div className="flex shrink-0 items-center gap-1.5">
               {isLogin ? (
                 <button

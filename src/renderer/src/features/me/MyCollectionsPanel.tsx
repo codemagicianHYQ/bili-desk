@@ -22,6 +22,7 @@ import { VideoCard } from "@/components/video/VideoCard";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { PaginationBar } from "@/components/ui/pagination-bar";
+import { SlidingTrack } from "@/components/ui/sliding-track";
 import {
   collectionClassifyTask,
   useBackgroundTask,
@@ -701,8 +702,8 @@ export function MyCollectionsPanel({
 
   const sidebarRow = (active: boolean) =>
     cn(
-      "flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm transition-colors",
-      active ? "bg-primary/10 text-primary" : "hover:bg-secondary",
+      "relative z-[1] flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm transition-colors",
+      active ? "text-primary" : "hover:bg-secondary",
     );
 
   return (
@@ -715,7 +716,12 @@ export function MyCollectionsPanel({
       <aside className="bili-glass flex h-full min-h-0 flex-col overflow-hidden rounded-2xl border border-border/70 bg-card/25">
         {isSelf && (
           <div className="border-b border-border/60 p-3">
-            <div className="flex rounded-lg bg-secondary p-1">
+            <SlidingTrack
+              activeId={mode}
+              indicator="segment"
+              className="flex rounded-lg bg-secondary p-1"
+              pillClassName="!rounded-md"
+            >
               {(
                 [
                   ["bilibili", "B 站合集"],
@@ -725,6 +731,7 @@ export function MyCollectionsPanel({
                 <button
                   key={value}
                   type="button"
+                  data-slide-id={value}
                   disabled={classifying && value !== mode}
                   title={
                     classifying && value !== mode
@@ -733,9 +740,9 @@ export function MyCollectionsPanel({
                   }
                   onClick={() => switchMode(value)}
                   className={cn(
-                    "flex-1 rounded-md py-1.5 text-xs font-medium transition-colors",
+                    "relative z-[1] flex-1 rounded-md py-1.5 text-xs font-medium transition-colors",
                     mode === value
-                      ? "bg-background text-foreground shadow-sm"
+                      ? "text-foreground"
                       : "text-muted-foreground hover:text-foreground",
                     classifying &&
                       value !== mode &&
@@ -745,7 +752,7 @@ export function MyCollectionsPanel({
                   {label}
                 </button>
               ))}
-            </div>
+            </SlidingTrack>
           </div>
         )}
 
@@ -817,9 +824,10 @@ export function MyCollectionsPanel({
               onRename={(l1, l2, name) => void renameGroup(l1, l2, name)}
             />
           ) : (
-            <div className="space-y-0.5">
+            <SlidingTrack activeId={tab} className="space-y-0.5">
               <button
                 type="button"
+                data-slide-id="subscribed"
                 className={sidebarRow(tab === "subscribed")}
                 onClick={() => switchTab("subscribed")}
               >
@@ -828,6 +836,7 @@ export function MyCollectionsPanel({
               </button>
               <button
                 type="button"
+                data-slide-id="invalid"
                 className={sidebarRow(tab === "invalid")}
                 onClick={() => switchTab("invalid")}
               >
@@ -841,13 +850,14 @@ export function MyCollectionsPanel({
               </button>
               <button
                 type="button"
+                data-slide-id="created"
                 className={sidebarRow(tab === "created")}
                 onClick={() => switchTab("created")}
               >
                 <PenSquare className="h-4 w-4 shrink-0" />
                 <span className="flex-1">我创建的</span>
               </button>
-            </div>
+            </SlidingTrack>
           )}
         </div>
       </aside>

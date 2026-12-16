@@ -4,6 +4,7 @@ import type { FollowTag } from "@shared/types";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { InlineRenameInput } from "@/components/ui/inline-rename-input";
 import { extractIpcErrorMessage } from "@/lib/ipc-error";
+import { SlidingTrack } from "@/components/ui/sliding-track";
 import { cn } from "@/lib/utils";
 
 const ORDER_STORAGE_KEY = "bilidesk:follow-tag-order";
@@ -145,7 +146,10 @@ export function FollowTagList({
   }
 
   return (
-    <div className="space-y-0.5">
+    <SlidingTrack
+      activeId={selectedTagId == null ? null : String(selectedTagId)}
+      className="space-y-0.5"
+    >
       <div className="flex items-center gap-0.5 px-1 pb-1 text-[11px] text-muted-foreground">
         <span className="px-1">排序</span>
         {(
@@ -178,6 +182,7 @@ export function FollowTagList({
             key={tag.tagId}
             role="button"
             tabIndex={0}
+            data-slide-id={String(tag.tagId)}
             draggable={!renaming}
             onDragStart={(event) => {
               event.dataTransfer.effectAllowed = "move";
@@ -206,9 +211,9 @@ export function FollowTagList({
                 : "系统分组不能改名，可拖动调整顺序"
             }
             className={cn(
-              "group relative flex w-full cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-left text-sm transition-colors",
+              "group relative z-[1] flex w-full cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-left text-sm transition-colors",
               selectedTagId === tag.tagId
-                ? "bg-primary/10 text-primary"
+                ? "text-primary"
                 : "text-foreground hover:bg-secondary",
               hint &&
                 !hint.after &&
@@ -277,6 +282,6 @@ export function FollowTagList({
           if (!deleting) setDeleteTarget(null);
         }}
       />
-    </div>
+    </SlidingTrack>
   );
 }

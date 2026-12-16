@@ -22,6 +22,7 @@ import {
   useCoverChargeBadge,
 } from "@/components/video/charge-badge";
 import { Button } from "@/components/ui/button";
+import { SlidingTrack } from "@/components/ui/sliding-track";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { PaginationBar } from "@/components/ui/pagination-bar";
 import { savePlaybackProgress } from "@/lib/playback-progress";
@@ -796,24 +797,28 @@ export function HistoryPage() {
       <div className="shrink-0 border-b border-border px-6 py-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-1">
-            {TABS.map((option) => (
-              <button
-                key={option.id}
-                type="button"
-                onClick={() => setTab(option.id)}
-                className={cn(
-                  "relative rounded-md px-3 py-1.5 text-sm transition-colors",
-                  tab === option.id
-                    ? "text-primary"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                {option.label}
-                {tab === option.id && (
-                  <span className="absolute inset-x-2 -bottom-0.5 h-0.5 rounded-full bg-primary" />
-                )}
-              </button>
-            ))}
+            <SlidingTrack
+              activeId={tab}
+              indicator="underline"
+              className="flex flex-wrap items-center gap-1"
+            >
+              {TABS.map((option) => (
+                <button
+                  key={option.id}
+                  type="button"
+                  data-slide-id={option.id}
+                  onClick={() => setTab(option.id)}
+                  className={cn(
+                    "relative z-[1] rounded-md px-3 py-1.5 text-sm transition-colors",
+                    tab === option.id
+                      ? "text-primary"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </SlidingTrack>
             <button
               type="button"
               onClick={() => setFiltersOpen((open) => !open)}

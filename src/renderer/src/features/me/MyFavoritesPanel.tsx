@@ -6,6 +6,7 @@ import { OpusAppLink } from "@/components/opus/OpusAppLink";
 import { BiliImage } from "@/components/ui/bili-image";
 import { ChargeMarkedCover } from "@/components/video/charge-badge";
 import { Button } from "@/components/ui/button";
+import { SlidingTrack } from "@/components/ui/sliding-track";
 import {
   cn,
   formatCount,
@@ -100,26 +101,40 @@ export function MyFavoritesPanel() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex gap-2">
-          <Button
-            size="sm"
-            variant={tab === "video" ? "default" : "outline"}
+        <SlidingTrack
+          activeId={tab}
+          indicator="segment"
+          className="flex gap-1 rounded-lg bg-secondary p-1"
+        >
+          <button
+            type="button"
+            data-slide-id="video"
             onClick={() => setTab("video")}
-            className="gap-1.5"
+            className={cn(
+              "relative z-[1] inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium",
+              tab === "video"
+                ? "text-foreground"
+                : "text-muted-foreground hover:text-foreground",
+            )}
           >
             <Video className="h-4 w-4" />
             视频
-          </Button>
-          <Button
-            size="sm"
-            variant={tab === "opus" ? "default" : "outline"}
+          </button>
+          <button
+            type="button"
+            data-slide-id="opus"
             onClick={() => setTab("opus")}
-            className="gap-1.5"
+            className={cn(
+              "relative z-[1] inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium",
+              tab === "opus"
+                ? "text-foreground"
+                : "text-muted-foreground hover:text-foreground",
+            )}
           >
             <FileText className="h-4 w-4" />
             图文
-          </Button>
-        </div>
+          </button>
+        </SlidingTrack>
         <Link to="/favorites">
           <Button size="sm" variant="secondary">
             打开收藏管理

@@ -181,6 +181,8 @@ export function MainLayout() {
     isAudio;
   const showVideo = isVideo && effectiveVideoBvid != null;
   const showLive = isLive && effectiveLiveRoomId != null;
+  const pageLayer = (active: boolean) =>
+    cn("bili-page-layer", active ? "is-active" : "is-inactive");
 
   return (
     <div data-app-shell className="flex h-full overflow-hidden">
@@ -191,58 +193,37 @@ export function MainLayout() {
       >
         <TopBar title={meta.title} subtitle={meta.subtitle} />
         <main data-app-main className="min-h-0 flex-1 overflow-hidden">
-          <div
-            className={cn("h-full", !isHome && "hidden")}
-            aria-hidden={!isHome}
-          >
+          <div className={pageLayer(isHome)} aria-hidden={!isHome}>
             <HomePage />
           </div>
           {(dynamicsKeepAlive || isDynamics) && (
-            <div
-              className={cn("h-full", !isDynamics && "hidden")}
-              aria-hidden={!isDynamics}
-            >
+            <div className={pageLayer(isDynamics)} aria-hidden={!isDynamics}>
               <DynamicsPage />
             </div>
           )}
           {(historyKeepAlive || isHistory) && (
-            <div
-              className={cn("h-full", !isHistory && "hidden")}
-              aria-hidden={!isHistory}
-            >
+            <div className={pageLayer(isHistory)} aria-hidden={!isHistory}>
               <HistoryPage />
             </div>
           )}
           {(popularKeepAlive || isPopular) && (
-            <div
-              className={cn("h-full", !isPopular && "hidden")}
-              aria-hidden={!isPopular}
-            >
+            <div className={pageLayer(isPopular)} aria-hidden={!isPopular}>
               <PopularPage />
             </div>
           )}
           {(followingKeepAlive || isFollowing) && (
-            <div
-              className={cn("h-full", !isFollowing && "hidden")}
-              aria-hidden={!isFollowing}
-            >
+            <div className={pageLayer(isFollowing)} aria-hidden={!isFollowing}>
               <FollowingPage />
             </div>
           )}
           {(favoritesKeepAlive || isFavorites) && (
-            <div
-              className={cn("h-full", !isFavorites && "hidden")}
-              aria-hidden={!isFavorites}
-            >
+            <div className={pageLayer(isFavorites)} aria-hidden={!isFavorites}>
               <FavoritesPage />
             </div>
           )}
           {(collectionsKeepAlive || isCollections) && (
             <div
-              className={cn(
-                "h-full overflow-hidden",
-                !isCollections && "hidden",
-              )}
+              className={pageLayer(isCollections)}
               aria-hidden={!isCollections}
             >
               <CollectionsPage />
@@ -250,69 +231,53 @@ export function MainLayout() {
           )}
           {(watchLaterKeepAlive || isWatchLater) && (
             <div
-              className={cn("h-full", !isWatchLater && "hidden")}
+              className={pageLayer(isWatchLater)}
               aria-hidden={!isWatchLater}
             >
               <WatchLaterPage />
             </div>
           )}
-          <div className={cn("h-full", !isMe && "hidden")} aria-hidden={!isMe}>
+          <div className={pageLayer(isMe)} aria-hidden={!isMe}>
             <MyPage />
           </div>
           {(upActivityKeepAlive || isUpActivity) && (
             <div
-              className={cn(
-                "h-full overflow-hidden",
-                !isUpActivity && "hidden",
-              )}
+              className={pageLayer(isUpActivity)}
               aria-hidden={!isUpActivity}
             >
               <UpActivityPage />
             </div>
           )}
           {(integrityKeepAlive || isIntegrity) && (
-            <div
-              className={cn("h-full overflow-hidden", !isIntegrity && "hidden")}
-              aria-hidden={!isIntegrity}
-            >
+            <div className={pageLayer(isIntegrity)} aria-hidden={!isIntegrity}>
               <IntegrityPage />
             </div>
           )}
           {(messagesKeepAlive || isMessages) && (
-            <div
-              className={cn("h-full overflow-hidden", !isMessages && "hidden")}
-              aria-hidden={!isMessages}
-            >
+            <div className={pageLayer(isMessages)} aria-hidden={!isMessages}>
               <MessagesPage />
             </div>
           )}
           {(settingsKeepAlive || isSettings) && (
-            <div
-              className={cn("h-full overflow-hidden", !isSettings && "hidden")}
-              aria-hidden={!isSettings}
-            >
+            <div className={pageLayer(isSettings)} aria-hidden={!isSettings}>
               <SettingsPage />
             </div>
           )}
           {(videoKeepAlive || showVideo) && effectiveVideoBvid && (
-            <div
-              className={cn("h-full", !showVideo && "hidden")}
-              aria-hidden={!showVideo}
-            >
+            <div className={pageLayer(showVideo)} aria-hidden={!showVideo}>
               <VideoPage bvid={effectiveVideoBvid} active={showVideo} />
             </div>
           )}
           {(liveKeepAlive || showLive) && effectiveLiveRoomId && (
-            <div
-              className={cn("h-full", !showLive && "hidden")}
-              aria-hidden={!showLive}
-            >
+            <div className={pageLayer(showLive)} aria-hidden={!showLive}>
               <LivePage roomId={effectiveLiveRoomId} active={showLive} />
             </div>
           )}
           {showOutlet && (
-            <div className="scrollbar-overlay h-full overflow-y-auto">
-              <Outlet />
+            <div className={pageLayer(true)}>
+              <div className="scrollbar-overlay h-full overflow-y-auto">
+                <Outlet />
+              </div>
             </div>
           )}
         </main>

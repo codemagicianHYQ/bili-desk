@@ -8,6 +8,7 @@ import {
   type FolderNavItem,
   type FolderNavL2,
 } from "@shared/utils/fav-folder-groups";
+import { SlidingTrack } from "@/components/ui/sliding-track";
 import { cn } from "@/lib/utils";
 import {
   ChevronDown,
@@ -183,6 +184,7 @@ export function FavFolderGroupedNav({
     return (
       <div
         key={folder.id}
+        data-slide-id={String(folder.id)}
         draggable={canDrag}
         onDragStart={(event) => onDragStart(event, folder)}
         onDragOver={(event) => {
@@ -196,12 +198,12 @@ export function FavFolderGroupedNav({
         }}
         onDragEnd={onDragEnd}
         className={cn(
-          "group relative flex items-center gap-0.5 rounded-lg",
+          "group relative z-[1] flex items-center gap-0.5 rounded-lg",
           options.nested && "ml-2",
           dragging && "bg-primary/20 text-primary opacity-90",
           !dragging &&
             selectedFolder === folder.id &&
-            "bg-primary/10 text-primary",
+            "text-primary",
           !dragging &&
             selectedFolder !== folder.id &&
             "text-foreground hover:bg-secondary",
@@ -431,7 +433,10 @@ export function FavFolderGroupedNav({
   };
 
   return (
-    <div className="space-y-0.5">
+    <SlidingTrack
+      activeId={selectedFolder == null ? null : String(selectedFolder)}
+      className="space-y-0.5"
+    >
       {pinned.map((folder) =>
         renderFolderRow({ folder, label: folder.title }, { canDrag: false }),
       )}
@@ -451,6 +456,6 @@ export function FavFolderGroupedNav({
         </button>
       )}
       {blocks.map((block) => renderBlock(block))}
-    </div>
+    </SlidingTrack>
   );
 }

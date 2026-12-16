@@ -24,6 +24,7 @@ import { SearchMediaPanel } from "@/features/home/SearchMediaPanel";
 import { SearchLivePanel } from "@/features/home/SearchLivePanel";
 import { Button } from "@/components/ui/button";
 import { PaginationBar } from "@/components/ui/pagination-bar";
+import { SlidingTrack } from "@/components/ui/sliding-track";
 import { Loader2, Search as SearchIcon, ArrowUp, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SEARCH_PAGE_SIZE } from "@/lib/search-page-size";
@@ -456,14 +457,7 @@ export function HomePage() {
       useHomeSearchStore.getState().setSearch(trimmed, detail.order);
       const countsSeq = ++searchCountsSeqRef.current;
       void Promise.allSettled([
-        loadSearchPage(
-          trimmed,
-          detail.order,
-          1,
-          true,
-          SEARCH_PAGE_SIZE,
-          true,
-        ),
+        loadSearchPage(trimmed, detail.order, 1, true, SEARCH_PAGE_SIZE, true),
         window.biliDesk.bili
           .getSearchTypeCounts(trimmed)
           .then((counts) => {
@@ -748,7 +742,11 @@ export function HomePage() {
                 </button>
               )}
               {hotOpen && !keyword.trim() && hotItems.length > 0 && (
-                <ul className="bili-glass absolute left-0 right-0 top-[calc(100%+4px)] z-50 max-h-80 overflow-y-auto rounded-xl border border-border bg-card/40 py-1 shadow-2xl">
+                <ul
+                  data-glass-popover=""
+                  role="listbox"
+                  className="bili-glass absolute left-0 right-0 top-[calc(100%+4px)] z-50 max-h-80 overflow-y-auto rounded-xl border border-border bg-card/40 py-1 shadow-2xl"
+                >
                   <li className="px-3 py-1.5 text-xs text-muted-foreground">
                     热搜
                   </li>
@@ -776,6 +774,7 @@ export function HomePage() {
               )}
               {showSuggest && suggests.length > 0 && (
                 <ul
+                  data-glass-popover=""
                   role="listbox"
                   className="bili-glass absolute left-0 right-0 top-[calc(100%+4px)] z-50 max-h-72 overflow-y-auto rounded-xl border border-border bg-card/40 py-1 shadow-2xl"
                 >
@@ -825,7 +824,11 @@ export function HomePage() {
 
           {isSearchMode && (
             <div className="space-y-2">
-              <div className="flex flex-wrap items-center gap-1 border-b border-border">
+              <SlidingTrack
+                activeId={searchCategory}
+                indicator="underline"
+                className="flex flex-wrap items-center gap-1 border-b border-border"
+              >
                 {SEARCH_CATEGORY_TABS.map((tab) => {
                   const count =
                     tab.countKey && searchTypeCounts
@@ -836,9 +839,10 @@ export function HomePage() {
                     <button
                       key={tab.id}
                       type="button"
+                      data-slide-id={tab.id}
                       onClick={() => handleCategoryChange(tab.id)}
                       className={cn(
-                        "relative px-3 py-2 text-sm transition-colors",
+                        "relative z-[1] px-3 py-2 text-sm transition-colors",
                         active
                           ? "text-primary"
                           : "text-muted-foreground hover:text-foreground",
@@ -859,31 +863,34 @@ export function HomePage() {
                           </span>
                         )}
                       </span>
-                      {active && (
-                        <span className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-primary" />
-                      )}
                     </button>
                   );
                 })}
-              </div>
+              </SlidingTrack>
 
               {isVideoSearchCategory && (
                 <div className="flex flex-wrap items-center gap-2">
-                  {ORDER_OPTIONS.map((option) => (
-                    <button
-                      key={option.value}
-                      type="button"
-                      onClick={() => handleOrderChange(option.value)}
-                      className={cn(
-                        "rounded-full px-3 py-1 text-xs transition-colors",
-                        order === option.value
-                          ? "bg-primary/15 text-primary"
-                          : "bg-secondary text-muted-foreground hover:text-foreground",
-                      )}
-                    >
-                      {option.label}
-                    </button>
-                  ))}
+                  <SlidingTrack
+                    activeId={order}
+                    className="flex flex-wrap items-center gap-2"
+                  >
+                    {ORDER_OPTIONS.map((option) => (
+                      <button
+                        key={option.value}
+                        type="button"
+                        data-slide-id={option.value}
+                        onClick={() => handleOrderChange(option.value)}
+                        className={cn(
+                          "relative z-[1] rounded-full px-3 py-1 text-xs transition-colors",
+                          order === option.value
+                            ? "text-primary"
+                            : "bg-secondary text-muted-foreground hover:text-foreground",
+                        )}
+                      >
+                        {option.label}
+                      </button>
+                    ))}
+                  </SlidingTrack>
                   {searchTotal > 0 && !searchLoading && (
                     <span className="text-xs text-muted-foreground">
                       约 {searchTotal.toLocaleString()} 条结果

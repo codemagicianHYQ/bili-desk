@@ -10,6 +10,7 @@ import { DynamicFeedCard } from "@/components/dynamic/DynamicFeedCard";
 import { PublishDynamicDialog } from "@/components/dynamic/PublishDynamicDialog";
 import { FollowingLiveList } from "@/components/live/FollowingLiveList";
 import { Button } from "@/components/ui/button";
+import { SlidingTrack } from "@/components/ui/sliding-track";
 import { cn } from "@/lib/utils";
 import { useAppStore } from "@/stores/app-store";
 import {
@@ -299,21 +300,24 @@ export function DynamicsPage() {
   return (
     <div className="flex h-full flex-col overflow-hidden">
       <div className="flex shrink-0 items-center gap-2 border-b border-border px-6 py-3">
-        {TABS.map((option) => (
-          <button
-            key={option.id}
-            type="button"
-            onClick={() => setTab(option.id)}
-            className={cn(
-              "rounded-full px-3 py-1.5 text-sm transition-colors",
-              tab === option.id
-                ? "bg-primary/15 text-primary"
-                : "text-muted-foreground hover:bg-secondary hover:text-foreground",
-            )}
-          >
-            {option.label}
-          </button>
-        ))}
+        <SlidingTrack activeId={tab} className="flex items-center gap-2">
+          {TABS.map((option) => (
+            <button
+              key={option.id}
+              type="button"
+              data-slide-id={option.id}
+              onClick={() => setTab(option.id)}
+              className={cn(
+                "relative z-[1] rounded-full px-3 py-1.5 text-sm transition-colors",
+                tab === option.id
+                  ? "text-primary"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {option.label}
+            </button>
+          ))}
+        </SlidingTrack>
         <button
           type="button"
           className="ml-auto rounded-full bg-primary/15 px-3 py-1.5 text-sm text-primary"

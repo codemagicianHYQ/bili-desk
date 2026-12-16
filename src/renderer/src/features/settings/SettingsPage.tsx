@@ -6,6 +6,7 @@ import {
   TEXT_COLOR_TONES,
   useAppStore,
 } from "@/stores/app-store";
+import { SlidingTrack } from "@/components/ui/sliding-track";
 import { cn } from "@/lib/utils";
 import { useLogout } from "@/lib/use-logout";
 import {
@@ -114,7 +115,7 @@ export function SettingsPage() {
         <p className="mb-3 px-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
           设置
         </p>
-        <nav className="space-y-0.5">
+        <SlidingTrack activeId={section} className="flex flex-col gap-0.5">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = section === item.id;
@@ -122,12 +123,13 @@ export function SettingsPage() {
               <button
                 key={item.id}
                 type="button"
+                data-slide-id={item.id}
                 onClick={() => setSection(item.id)}
                 className={cn(
-                  "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm transition-colors",
+                  "relative z-[1] flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm transition-colors",
                   active
-                    ? "bg-primary/15 font-medium text-foreground"
-                    : "text-muted-foreground hover:bg-secondary/70 hover:text-foreground",
+                    ? "font-medium text-foreground"
+                    : "text-muted-foreground hover:text-foreground",
                 )}
               >
                 <Icon className="h-4 w-4 shrink-0" />
@@ -135,7 +137,7 @@ export function SettingsPage() {
               </button>
             );
           })}
-        </nav>
+        </SlidingTrack>
       </aside>
 
       <div className="scrollbar-overlay min-w-0 flex-1 overflow-y-auto">

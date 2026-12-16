@@ -9,6 +9,7 @@ import type {
 } from "@shared/types";
 import { BiliImage } from "@/components/ui/bili-image";
 import { Button } from "@/components/ui/button";
+import { SlidingTrack } from "@/components/ui/sliding-track";
 import { PaginationBar } from "@/components/ui/pagination-bar";
 import { FollowActionButton } from "@/components/video/FollowActionButton";
 import { useAppStore } from "@/stores/app-store";
@@ -312,24 +313,30 @@ export function UpActivityPage() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs text-muted-foreground">时间（互斥）</span>
-          {TIME_OPTIONS.map((opt) => (
-            <button
-              key={opt.id}
-              type="button"
-              onClick={() => {
-                setTimeFilter(opt.id);
-                setPage(1);
-              }}
-              className={cn(
-                "rounded-lg px-3 py-1.5 text-sm transition-colors",
-                timeFilter === opt.id
-                  ? "bg-primary/15 text-primary"
-                  : "bg-secondary/60 text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {opt.label}
-            </button>
-          ))}
+          <SlidingTrack
+            activeId={timeFilter}
+            className="flex flex-wrap items-center gap-2"
+          >
+            {TIME_OPTIONS.map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                data-slide-id={opt.id}
+                onClick={() => {
+                  setTimeFilter(opt.id);
+                  setPage(1);
+                }}
+                className={cn(
+                  "relative z-[1] rounded-lg px-3 py-1.5 text-sm transition-colors",
+                  timeFilter === opt.id
+                    ? "text-primary"
+                    : "bg-secondary/60 text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </SlidingTrack>
         </div>
       </div>
 

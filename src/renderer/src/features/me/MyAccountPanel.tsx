@@ -9,6 +9,7 @@ import type {
 } from "@shared/types";
 import { BiliImage } from "@/components/ui/bili-image";
 import { Button } from "@/components/ui/button";
+import { SlidingTrack } from "@/components/ui/sliding-track";
 import { extractIpcErrorMessage } from "@/lib/ipc-error";
 import { cn } from "@/lib/utils";
 import {
@@ -390,15 +391,20 @@ export function MyAccountPanel() {
         title="硬币 / 经验记录"
         description="近期每一笔硬币和经验的变动"
         extra={
-          <div className="flex gap-1 rounded-full bg-secondary/50 p-0.5 text-xs">
+          <SlidingTrack
+            activeId={logTab}
+            indicator="segment"
+            className="flex gap-1 rounded-full bg-secondary/50 p-0.5 text-xs"
+          >
             {(["coin", "exp"] as const).map((key) => (
               <button
                 key={key}
                 type="button"
+                data-slide-id={key}
                 className={cn(
-                  "rounded-full px-3 py-1",
+                  "relative z-[1] rounded-full px-3 py-1",
                   logTab === key
-                    ? "bg-primary/15 text-primary"
+                    ? "text-primary"
                     : "text-muted-foreground hover:text-foreground",
                 )}
                 onClick={() => setLogTab(key)}
@@ -406,7 +412,7 @@ export function MyAccountPanel() {
                 {key === "coin" ? "硬币" : "经验"}
               </button>
             ))}
-          </div>
+          </SlidingTrack>
         }
       >
         {logs ? (

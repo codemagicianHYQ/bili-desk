@@ -40,6 +40,7 @@ import {
   useCoverChargeBadge,
 } from "@/components/video/charge-badge";
 import { Button } from "@/components/ui/button";
+import { SlidingTrack } from "@/components/ui/sliding-track";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Link } from "react-router-dom";
 import { extractIpcErrorMessage, formatDisplayedError } from "@/lib/ipc-error";
@@ -1480,14 +1481,20 @@ export function FavoritesPage() {
               setSelectedFolder(folder.id);
             }}
           />
-          <div className="flex rounded-lg bg-secondary p-1">
+          <SlidingTrack
+            activeId={sidebarMode}
+            indicator="segment"
+            className="flex rounded-lg bg-secondary p-1"
+            pillClassName="!rounded-md"
+          >
             <button
               type="button"
+              data-slide-id="bilibili"
               onClick={() => handleSidebarModeChange("bilibili")}
               className={cn(
-                "flex-1 rounded-md py-1.5 text-xs font-medium transition-colors",
+                "relative z-[1] flex-1 rounded-md py-1.5 text-xs font-medium transition-colors",
                 sidebarMode === "bilibili"
-                  ? "bg-background text-foreground shadow-sm"
+                  ? "text-foreground"
                   : "text-muted-foreground hover:text-foreground",
               )}
             >
@@ -1495,17 +1502,18 @@ export function FavoritesPage() {
             </button>
             <button
               type="button"
+              data-slide-id="local"
               onClick={() => handleSidebarModeChange("local")}
               className={cn(
-                "flex-1 rounded-md py-1.5 text-xs font-medium transition-colors",
+                "relative z-[1] flex-1 rounded-md py-1.5 text-xs font-medium transition-colors",
                 sidebarMode === "local"
-                  ? "bg-background text-foreground shadow-sm"
+                  ? "text-foreground"
                   : "text-muted-foreground hover:text-foreground",
               )}
             >
               本地分类
             </button>
-          </div>
+          </SlidingTrack>
         </div>
 
         <div className="space-y-2 border-b border-border p-3">

@@ -20,6 +20,7 @@ import { cn } from "@/lib/utils";
 import { useAppStore } from "@/stores/app-store";
 import { useNavigationStore } from "@/stores/navigation-store";
 import { BiliImage } from "@/components/ui/bili-image";
+import { SlidingTrack } from "@/components/ui/sliding-track";
 
 const navItems = [
   { to: "/", icon: Home, label: "首页" },
@@ -110,6 +111,14 @@ export function Sidebar() {
   const inDetailFlow = DETAIL_PREFIXES.some((prefix) =>
     path.startsWith(prefix),
   );
+  const activeTo =
+    orderedItems.find(({ to }) => {
+      return (
+        path === to ||
+        (to !== "/" && path.startsWith(`${to}/`)) ||
+        (inDetailFlow && lastSection === to)
+      );
+    })?.to ?? null;
 
   useEffect(() => {
     if (!user?.isLogin) {
@@ -159,66 +168,70 @@ export function Sidebar() {
         </p>
       </div>
 
-      <nav className="flex flex-1 flex-col gap-1">
-        {orderedItems.map(({ to, icon: Icon, label }) => {
-          const active =
-            path === to ||
-            (to !== "/" && path.startsWith(`${to}/`)) ||
-            (inDetailFlow && lastSection === to);
-          return (
-            <Link
-              key={to}
-              to={to}
-              draggable
-              title="拖动可调整顺序"
-              onDragStart={(event) => {
-                event.dataTransfer.effectAllowed = "move";
-                event.dataTransfer.setData("text/plain", to);
-                setDragging(to);
-              }}
-              onDragOver={(event) => {
-                if (!dragging) return;
-                event.preventDefault();
-                event.dataTransfer.dropEffect = "move";
-                moveDragged(to);
-              }}
-              onDrop={(event) => {
-                event.preventDefault();
-                saveOrder(order);
-                setDragging(null);
-              }}
-              onDragEnd={() => {
-                if (dragging) saveOrder(order);
-                setDragging(null);
-              }}
-              className={cn(
-                "flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors",
-                active
-                  ? "bg-primary/10 text-primary"
-                  : "text-muted-foreground hover:bg-secondary hover:text-foreground",
-                dragging === to && "opacity-50 ring-1 ring-primary/50",
-              )}
+      <SlidingTrack
+        activeId={activeTo}
+        className="flex min-h-0 flex-1 flex-col"
+      >
+        <nav className="relative z-[1] flex flex-1 flex-col gap-1">
+          {orderedItems.map(({ to, icon: Icon, label }) => {
+            const active = activeTo === to;
+            return (
+              <Link
+                key={to}
+                to={to}
+                draggable
+                data-slide-id={to}
+                data-slide-active={active ? "true" : undefined}
+                title="拖动可调整顺序"
+                onDragStart={(event) => {
+                  event.dataTransfer.effectAllowed = "move";
+                  event.dataTransfer.setData("text/plain", to);
+                  setDragging(to);
+                }}
+                onDragOver={(event) => {
+                  if (!dragging) return;
+                  event.preventDefault();
+                  event.dataTransfer.dropEffect = "move";
+                  moveDragged(to);
+                }}
+                onDrop={(event) => {
+                  event.preventDefault();
+                  saveOrder(order);
+                  setDragging(null);
+                }}
+                onDragEnd={() => {
+                  if (dragging) saveOrder(order);
+                  setDragging(null);
+                }}
+                className={cn(
+                  "relative z-[1] flex items-center gap-3 rounded-xl px-3 py-2 text-sm transition-[color,transform] duration-200 ease-out",
+                  active
+                    ? "text-primary"
+                    : "text-muted-foreground hover:text-foreground",
+                  dragging === to && "opacity-50 ring-1 ring-primary/50",
+                )}
+              >
+                <Icon className="h-4 w-4" />
+                <span className="min-w-0 flex-1 truncate">{label}</span>
+                {to === "/messages" && messageUnread > 0 && (
+                  <span className="rounded-full bg-primary px-1.5 text-[10px] font-medium leading-4 text-primary-foreground">
+                    {messageUnread > 99 ? "99+" : messageUnread}
+                  </span>
+                )}
+              </Link>
+            );
+          })}
+          {customized && (
+            <button
+              type="button"
+              onClick={() => saveOrder(DEFAULT_ORDER)}
+              className="mt-1 self-start rounded px-3 py-1 text-[11px] text-muted-foreground/70 transition-colors hover:text-foreground"
             >
-              <Icon className="h-4 w-4" />
-              <span className="min-w-0 flex-1 truncate">{label}</span>
-              {to === "/messages" && messageUnread > 0 && (
-                <span className="rounded-full bg-primary px-1.5 text-[10px] font-medium leading-4 text-primary-foreground">
-                  {messageUnread > 99 ? "99+" : messageUnread}
-                </span>
-              )}
-            </Link>
-          );
-        })}
-        {customized && (
-          <button
-            type="button"
-            onClick={() => saveOrder(DEFAULT_ORDER)}
-            className="mt-1 self-start rounded px-3 py-1 text-[11px] text-muted-foreground/70 transition-colors hover:text-foreground"
-          >
-            恢复默认顺序
-          </button>
-        )}
-      </nav>
+              恢复默认顺序
+            </button>
+          )}
+        </nav>
+      </SlidingTrack>
 
       {user?.isLogin ? (
         <Link

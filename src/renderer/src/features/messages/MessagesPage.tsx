@@ -63,6 +63,7 @@ import { useReplyEmotes } from "@/hooks/use-reply-emotes";
 import { normalizeBiliImage } from "@/lib/bili-image";
 import { openBiliHref } from "@/lib/open-bili-href";
 import { usePageRefresh } from "@/lib/page-refresh";
+import { SlidingTrack } from "@/components/ui/sliding-track";
 import { cn, formatCount } from "@/lib/utils";
 import { useAppStore } from "@/stores/app-store";
 
@@ -442,7 +443,10 @@ export function MessagesPage() {
             与官网消息中心同步
           </p>
         </div>
-        <nav className="flex flex-col gap-1 px-2">
+        <SlidingTrack
+          activeId={tab}
+          className="flex flex-col gap-1 px-2"
+        >
           {TABS.map((item) => {
             const Icon = item.icon;
             const count = unreadOf(item.id, unread);
@@ -451,12 +455,13 @@ export function MessagesPage() {
               <button
                 key={item.id}
                 type="button"
+                data-slide-id={item.id}
                 onClick={() => setTab(item.id)}
                 className={cn(
-                  "flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm transition-colors",
+                  "relative z-[1] flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm transition-colors",
                   active
-                    ? "bg-primary/10 text-primary"
-                    : "text-muted-foreground hover:bg-secondary hover:text-foreground",
+                    ? "text-primary"
+                    : "text-muted-foreground hover:text-foreground",
                 )}
               >
                 <Icon className="h-4 w-4 shrink-0" />
@@ -469,7 +474,7 @@ export function MessagesPage() {
               </button>
             );
           })}
-        </nav>
+        </SlidingTrack>
       </aside>
       <section className="flex min-w-0 flex-1 flex-col">
         <header className="flex shrink-0 items-center justify-between gap-4 border-b border-border/60 px-5 py-3.5">
@@ -677,29 +682,32 @@ function FootprintList({
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border/50 px-5 py-2.5">
-        {(
-          [
-            ["all", "全部"],
-            ["7", "近 7 天"],
-            ["30", "近 30 天"],
-            ["90", "近 90 天"],
-            ["custom", "自定义"],
-          ] as const
-        ).map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => setRange(id)}
-            className={cn(
-              "rounded-full px-2.5 py-1 text-xs transition-colors",
-              range === id
-                ? "bg-primary/15 text-primary"
-                : "text-muted-foreground hover:bg-secondary hover:text-foreground",
-            )}
-          >
-            {label}
-          </button>
-        ))}
+        <SlidingTrack activeId={range} className="flex flex-wrap items-center gap-2">
+          {(
+            [
+              ["all", "全部"],
+              ["7", "近 7 天"],
+              ["30", "近 30 天"],
+              ["90", "近 90 天"],
+              ["custom", "自定义"],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              data-slide-id={id}
+              onClick={() => setRange(id)}
+              className={cn(
+                "relative z-[1] rounded-full px-2.5 py-1 text-xs transition-colors",
+                range === id
+                  ? "text-primary"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {label}
+            </button>
+          ))}
+        </SlidingTrack>
         {range === "custom" && (
           <div className="flex items-center gap-1.5 text-xs">
             <input
@@ -1335,7 +1343,9 @@ function SessionContextMenu({
         }}
       />
       <div
-        className="fixed z-[20001] w-[168px] overflow-hidden rounded-xl border border-border bg-card py-1 shadow-2xl"
+        data-glass-popover=""
+        role="menu"
+        className="bili-glass fixed z-[20001] w-[168px] overflow-hidden rounded-xl border border-border bg-card py-1 shadow-2xl"
         style={{ left, top }}
         onContextMenu={(event) => event.preventDefault()}
       >

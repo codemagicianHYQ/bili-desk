@@ -13,6 +13,7 @@ import type {
   LocalCategoryLevel,
   LocalCategorySelection,
 } from "@shared/types";
+import { SlidingTrack } from "@/components/ui/sliding-track";
 import { cn } from "@/lib/utils";
 
 interface CategoryTreeProps {
@@ -31,7 +32,14 @@ interface CategoryTreeProps {
   showCollapseAll?: boolean;
 }
 
+function categorySlideId(level: LocalCategoryLevel, id: number | null): string {
+  if (level === "all") return "all";
+  if (level === "uncategorized") return "uncategorized";
+  return `${level}:${id ?? "none"}`;
+}
+
 function CategoryRow({
+  slideId,
   name,
   count,
   active,
@@ -42,6 +50,7 @@ function CategoryRow({
   onClick,
   onRename,
 }: {
+  slideId: string;
   name: string;
   count?: number;
   active: boolean;
@@ -54,9 +63,10 @@ function CategoryRow({
 }) {
   return (
     <div
+      data-slide-id={slideId}
       className={cn(
-        "group flex items-center gap-1 rounded-lg pr-1 transition-colors",
-        active ? "bg-primary/10 text-primary" : "hover:bg-secondary",
+        "group relative z-[1] flex items-center gap-1 rounded-lg pr-1 transition-colors",
+        active ? "text-primary" : "hover:bg-secondary",
       )}
       style={{ paddingLeft: `${depth * 12 + 8}px` }}
     >
@@ -157,8 +167,12 @@ export function CategoryTree({
   };
 
   return (
-    <div className="space-y-0.5 text-sm">
+    <SlidingTrack
+      activeId={categorySlideId(selection.level, selection.id)}
+      className="space-y-0.5 text-sm"
+    >
       <CategoryRow
+        slideId={categorySlideId("all", null)}
         name={allLabel}
         {...(allCount != null ? { count: allCount } : {})}
         active={isActive("all", null)}
@@ -168,6 +182,7 @@ export function CategoryTree({
 
       {uncategorizedCount != null && (
         <CategoryRow
+          slideId={categorySlideId("uncategorized", null)}
           name="未分组"
           count={uncategorizedCount}
           active={isActive("uncategorized", null)}
@@ -195,6 +210,7 @@ export function CategoryTree({
       {tree.map((l1) => (
         <div key={l1.id}>
           <CategoryRow
+            slideId={categorySlideId("l1", l1.id)}
             name={l1.name}
             count={l1.count}
             active={isActive("l1", l1.id)}
@@ -215,6 +231,7 @@ export function CategoryTree({
             l1.children.map((l2) => (
               <div key={l2.id}>
                 <CategoryRow
+                  slideId={categorySlideId("l2", l2.id)}
                   name={l2.name}
                   count={l2.count}
                   active={isActive("l2", l2.id)}
@@ -236,6 +253,7 @@ export function CategoryTree({
                   l2.children.map((l3) => (
                     <CategoryRow
                       key={l3.id}
+                      slideId={categorySlideId("l3", l3.id)}
                       name={l3.name}
                       count={l3.count}
                       active={isActive("l3", l3.id)}
@@ -252,6 +270,6 @@ export function CategoryTree({
             ))}
         </div>
       ))}
-    </div>
+    </SlidingTrack>
   );
 }

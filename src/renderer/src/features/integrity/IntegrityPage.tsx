@@ -10,6 +10,7 @@ import type {
 } from "@shared/types";
 import { BiliImage } from "@/components/ui/bili-image";
 import { Button } from "@/components/ui/button";
+import { SlidingTrack } from "@/components/ui/sliding-track";
 import { useAppStore } from "@/stores/app-store";
 import { integrityScanTask, useBackgroundTask } from "@/lib/background-task";
 import { cn } from "@/lib/utils";
@@ -227,21 +228,25 @@ export function IntegrityPage() {
         </div>
       )}
 
-      <div className="flex gap-2 border-b border-border pb-2">
+      <SlidingTrack
+        activeId={tab}
+        className="flex gap-2 border-b border-border pb-2"
+      >
         {TABS.map((item) => (
           <button
             key={item.id}
             type="button"
+            data-slide-id={item.id}
             disabled={scanning}
             onClick={() => {
               setTab(item.id);
               setError("");
             }}
             className={cn(
-              "rounded-lg px-3 py-1.5 text-sm transition-colors",
+              "relative z-[1] rounded-lg px-3 py-1.5 text-sm transition-colors",
               tab === item.id
-                ? "bg-primary/15 text-primary"
-                : "text-muted-foreground hover:bg-secondary hover:text-foreground",
+                ? "text-primary"
+                : "text-muted-foreground hover:text-foreground",
             )}
           >
             {item.label}
@@ -254,7 +259,7 @@ export function IntegrityPage() {
             </span>
           </button>
         ))}
-      </div>
+      </SlidingTrack>
 
       <div className="min-h-0 flex-1 overflow-y-auto scrollbar-overlay">
         {loading ? (
