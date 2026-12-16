@@ -109,11 +109,8 @@ export const useFavoritesStore = create<FavoritesState>((set, get) => ({
   refresh: async () => {
     if (get().refreshing) return;
 
-    set({
-      refreshing: true,
-      foldersReady: false,
-      taxonomyReady: false,
-    });
+    // 保持 foldersReady / taxonomyReady，侧栏和列表先留着，数据到了再换
+    set({ refreshing: true });
     folderListCache.clear();
     try {
       await Promise.all([

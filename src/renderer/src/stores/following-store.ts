@@ -34,7 +34,7 @@ interface FollowingState {
   filterLocalFollowings: (
     selection: UpGroupSelection,
   ) => Promise<FollowingUp[]>;
-  invalidateFollowings: () => void;
+  invalidateFollowings: (options?: { keepLocal?: boolean }) => void;
   invalidateSidebar: () => void;
   patchFollowing: (mid: number, patch: Partial<FollowingUp> | null) => void;
   patchFollowTagCount: (tagId: number, delta: number) => void;
@@ -251,9 +251,12 @@ export const useFollowingStore = create<FollowingState>((set, get) => ({
 
     set({ refreshing: true });
     try {
-      get().invalidateFollowings();
-      get().invalidateSidebar();
-      await get().refreshSidebar({ force: true });
+      // 清分组缓存即可强制重拉；不要把 sidebarReady / allFollowings 打回空，否则整页变「加载关注」
+      get().invalidateFollowings({ keepLocal: true });
+      await Promise.all([
+        get().ensureAllFollowings({ force: true }),
+        get().refreshSidebar({ force: true }),
+      ]);
       set((state) => ({ refreshVersion: state.refreshVersion + 1 }));
     } finally {
       set({ refreshing: false });
@@ -279,8 +282,12 @@ export const useFollowingStore = create<FollowingState>((set, get) => ({
     return all.filter((up) => midSet.has(up.mid));
   },
 
-  invalidateFollowings: () => {
+  invalidateFollowings: (options) => {
     tagListCache.clear();
+    if (options?.keepLocal) {
+      set({ followingsLoadedAt: null, attentionRank: null });
+      return;
+    }
     set({ allFollowings: null, followingsLoadedAt: null, attentionRank: null });
   },
 

@@ -26,6 +26,7 @@ import { VideoSideTools } from "@/components/video/VideoSideTools";
 import { VideoPlaylistPanel } from "@/components/video/VideoPlaylistPanel";
 import { BiliEmoteText } from "@/components/comment/BiliEmoteText";
 import { extractIpcErrorMessage, formatDisplayedError } from "@/lib/ipc-error";
+import { notifyRefreshDone } from "@/lib/page-refresh";
 import { ContentUnavailable } from "@/components/ui/content-unavailable";
 import { videoDetailCache } from "@/lib/session-data-cache";
 import {
@@ -251,16 +252,22 @@ export function VideoPage({ bvid, active = true }: VideoPageProps) {
   }, []);
 
   const handleRefresh = useCallback(() => {
-    if (!bvid || !selectedCid) return;
+    if (!bvid || !selectedCid) {
+      notifyRefreshDone();
+      return Promise.resolve();
+    }
     streamModeRef.current = quality >= 80 ? "dash" : "mp4";
     loweredQnRef.current = false;
-    setPlayInfo(null);
-    setReloadKey((key) => key + 1);
-    void fetchPlayUrl(bvid, selectedCid, quality);
+    // 播放器先继续放旧流，新地址到了再替换，避免整页黑屏
+    return Promise.resolve(fetchPlayUrl(bvid, selectedCid, quality)).finally(
+      notifyRefreshDone,
+    );
   }, [bvid, selectedCid, quality, fetchPlayUrl]);
 
   useEffect(() => {
-    const onRefresh = () => handleRefresh();
+    const onRefresh = () => {
+      void handleRefresh();
+    };
     window.addEventListener("bilidesk:refresh-video", onRefresh);
     return () => {
       window.removeEventListener("bilidesk:refresh-video", onRefresh);

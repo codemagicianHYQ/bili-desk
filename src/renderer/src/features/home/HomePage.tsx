@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { formatDisplayedError } from "@/lib/ipc-error";
+import { notifyRefreshDone } from "@/lib/page-refresh";
 import type {
   HotSearchItem,
   RecommendDislikeReason,
@@ -157,6 +158,8 @@ export function HomePage() {
   const [searchTotal, setSearchTotal] = useState(0);
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchError, setSearchError] = useState("");
+  const searchVideosRef = useRef<VideoItem[]>([]);
+  searchVideosRef.current = searchVideos;
   const [showBackToTop, setShowBackToTop] = useState(false);
   const [suggests, setSuggests] = useState<SearchSuggestItem[]>([]);
   const [hotItems, setHotItems] = useState<HotSearchItem[]>([]);
@@ -226,20 +229,26 @@ export function HomePage() {
       page: number,
       reset = false,
       pageSize = SEARCH_PAGE_SIZE,
+      keepPrevious = false,
     ) => {
       const trimmed = searchQuery.trim();
       if (!trimmed) return;
 
       const seq = ++searchLoadSeqRef.current;
+      const silent = keepPrevious && searchVideosRef.current.length > 0;
 
       setSearchLoading(true);
       if (reset) {
         setSearchError("");
-        setSearchVideos([]);
-        setSearchPage(1);
-        setSearchHasMore(false);
-        setSearchTotal(0);
-        searchStableTotalRef.current = 0;
+        if (!silent) {
+          setSearchVideos([]);
+          setSearchPage(1);
+          setSearchHasMore(false);
+          setSearchTotal(0);
+        }
+        searchStableTotalRef.current = silent
+          ? searchStableTotalRef.current
+          : 0;
         searchPageCacheRef.current.clear();
         searchNextApiPageRef.current.clear();
       }
@@ -318,7 +327,7 @@ export function HomePage() {
         setSearchTotal(searchStableTotalRef.current);
       } catch (err) {
         if (seq !== searchLoadSeqRef.current) return;
-        if (reset) setSearchVideos([]);
+        if (reset && !silent) setSearchVideos([]);
         setSearchError(formatSearchError(err));
       } finally {
         if (seq === searchLoadSeqRef.current) {
@@ -432,7 +441,40 @@ export function HomePage() {
         event as CustomEvent<{ query: string; order: SearchOrder }>
       ).detail;
       if (!detail?.query) return;
-      runSearch(detail.query, detail.order);
+      const trimmed = detail.query.trim();
+      if (!trimmed) {
+        notifyRefreshDone();
+        return;
+      }
+      skipSuggestOnceRef.current = true;
+      setShowSuggest(false);
+      setSuggests([]);
+      setSuggestIndex(-1);
+      setQuery(trimmed);
+      setKeyword(trimmed);
+      setOrder(detail.order);
+      useHomeSearchStore.getState().setSearch(trimmed, detail.order);
+      const countsSeq = ++searchCountsSeqRef.current;
+      void Promise.allSettled([
+        loadSearchPage(
+          trimmed,
+          detail.order,
+          1,
+          true,
+          SEARCH_PAGE_SIZE,
+          true,
+        ),
+        window.biliDesk.bili
+          .getSearchTypeCounts(trimmed)
+          .then((counts) => {
+            if (countsSeq !== searchCountsSeqRef.current) return;
+            setSearchTypeCounts(counts);
+          })
+          .catch(() => {
+            if (countsSeq !== searchCountsSeqRef.current) return;
+            setSearchTypeCounts(null);
+          }),
+      ]).finally(notifyRefreshDone);
     };
 
     window.addEventListener("bilidesk:refresh-search", onRefreshSearch);
@@ -981,9 +1023,8 @@ export function HomePage() {
                 className={cn(
                   "grid gap-4 p-6",
                   GRID_COLS_CLASS[homeGridColumns],
-                  isSearchMode &&
-                    searchLoading &&
-                    searchVideos.length > 0 &&
+                  ((isSearchMode && searchLoading) || refreshing) &&
+                    displayVideos.length > 0 &&
                     "opacity-60",
                 )}
               >

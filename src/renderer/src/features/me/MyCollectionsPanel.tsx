@@ -291,7 +291,8 @@ export function MyCollectionsPanel({
       else {
         setLoading(true);
         setError("");
-        clearDetail();
+        // 刷新时保留右侧详情，避免整栏被拆掉
+        if (!loadedTabs.has(`${mid}:${kind}`)) clearDetail();
       }
 
       try {
@@ -323,7 +324,7 @@ export function MyCollectionsPanel({
         setLoadingMore(false);
       }
     },
-    [mid, clearDetail],
+    [mid, clearDetail, loadedTabs],
   );
 
   const loadLocal = useCallback(async () => {

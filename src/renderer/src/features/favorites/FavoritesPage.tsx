@@ -413,18 +413,25 @@ export function FavoritesPage() {
   };
 
   const loadFolderPage = useCallback(
-    async (mediaId: number, page: number, append: boolean) => {
+    async (
+      mediaId: number,
+      page: number,
+      append: boolean,
+      silent = false,
+    ) => {
       const seq = ++folderLoadSeqRef.current;
 
       if (append) {
         setFolderLoadingMore(true);
       } else {
         setFolderLoading(true);
-        setListReady(false);
         setFolderError("");
-        setResources([]);
-        setFolderPage(1);
-        setFolderHasMore(false);
+        if (!silent) {
+          setListReady(false);
+          setResources([]);
+          setFolderPage(1);
+          setFolderHasMore(false);
+        }
       }
 
       const expected =
@@ -508,7 +515,7 @@ export function FavoritesPage() {
         setFolderHasMore(stillMore);
       } catch (err) {
         if (seq !== folderLoadSeqRef.current) return;
-        if (!append) setResources([]);
+        if (!append && !silent) setResources([]);
         const countNow =
           foldersRef.current.find((folder) => folder.id === mediaId)
             ?.mediaCount ?? 0;
@@ -618,7 +625,7 @@ export function FavoritesPage() {
   useEffect(() => {
     if (refreshVersion === 0) return;
     if (sidebarMode === "bilibili" && selectedFolder != null) {
-      void loadFolderPage(selectedFolder, 1, false);
+      void loadFolderPage(selectedFolder, 1, false, true);
     }
     if (sidebarMode === "local") {
       setLocalVisibleCount(LOCAL_PAGE_SIZE);
@@ -1453,7 +1460,10 @@ export function FavoritesPage() {
 
   const showListLoading = isLocalMode
     ? !taxonomyReady
-    : !foldersReady || selectedFolder == null || !listReady || folderLoading;
+    : selectedFolder == null ||
+      (!foldersReady && resources.length === 0) ||
+      (!listReady && resources.length === 0) ||
+      (folderLoading && resources.length === 0);
 
   return (
     <div className="flex h-full">
@@ -1916,6 +1926,7 @@ export function FavoritesPage() {
               className={cn(
                 "grid gap-3 p-4",
                 FAV_GRID_COLS_CLASS[favGridColumns],
+                folderLoading && resources.length > 0 && "opacity-60",
               )}
             >
               {displayItems.map((item) => (

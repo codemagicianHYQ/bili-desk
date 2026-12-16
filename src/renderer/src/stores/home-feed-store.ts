@@ -135,14 +135,8 @@ export const useHomeFeedStore = create<HomeFeedState>((set, get) => ({
     const { refreshing } = get();
     if (refreshing) return;
 
-    set({
-      refreshing: true,
-      error: "",
-      videos: [],
-      freshIdx: 1,
-      pageCount: 0,
-      hasMore: true,
-    });
+    // 无感刷新：先保留当前推荐，新数据到了再替换，避免整页空白
+    set({ refreshing: true, error: "" });
 
     try {
       const page = await window.biliDesk.bili.getRecommend({

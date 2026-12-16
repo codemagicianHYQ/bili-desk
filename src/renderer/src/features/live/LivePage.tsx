@@ -6,6 +6,7 @@ import { BiliImage } from "@/components/ui/bili-image";
 import { LivePlayer } from "@/components/live/LivePlayer";
 import { LiveChatPanel } from "@/components/live/LiveChatPanel";
 import { extractIpcErrorMessage } from "@/lib/ipc-error";
+import { notifyRefreshDone } from "@/lib/page-refresh";
 import { ErrorState } from "@/components/ui/content-unavailable";
 import { formatCount } from "@/lib/utils";
 import { Eye, Loader2, Radio, Users } from "lucide-react";
@@ -28,6 +29,8 @@ export function LivePage({ roomId, active = true }: LivePageProps) {
   const [viewers, setViewers] = useState(0);
   const autoReloadSeqRef = useRef(0);
   const autoReloadUsedRef = useRef(false);
+  const roomRef = useRef<LiveRoomDetail | null>(null);
+  roomRef.current = room;
 
   /** 取流失败：主播已下播 / 轮播时切到未开播态，其余错误给出可读文案 */
   const handlePlayFailure = useCallback((err: unknown, fallback: string) => {
@@ -91,31 +94,39 @@ export function LivePage({ roomId, active = true }: LivePageProps) {
   }, []);
 
   const loadRoom = useCallback(
-    (id: number) => {
-      setLoading(true);
-      setError("");
-      setPlayError("");
-      setPlayInfo(null);
-      setRoom(null);
+    (id: number, silent = false) => {
+      const keepUi = silent && roomRef.current != null;
+      if (!keepUi) {
+        setLoading(true);
+        setError("");
+        setPlayError("");
+        setPlayInfo(null);
+        setRoom(null);
+      } else {
+        setError("");
+      }
       autoReloadUsedRef.current = false;
       autoReloadSeqRef.current += 1;
 
-      window.biliDesk.bili
+      return window.biliDesk.bili
         .getLiveRoom(id)
         .then((detail) => {
           setRoom(detail);
           applyRoomStats(detail);
           setLoading(false);
           if (detail.liveStatus === 1) {
-            void fetchPlayUrl(detail.roomId || id);
-          } else {
-            setPlayError(
-              detail.liveStatus === 2 ? "主播轮播中" : "主播当前未开播",
-            );
+            return fetchPlayUrl(detail.roomId || id);
           }
+          setPlayInfo(null);
+          setPlayError(
+            detail.liveStatus === 2 ? "主播轮播中" : "主播当前未开播",
+          );
+          return undefined;
         })
         .catch((e: Error) => {
-          setError(e.message);
+          if (!keepUi) {
+            setError(e.message);
+          }
           setLoading(false);
         });
     },
@@ -129,7 +140,9 @@ export function LivePage({ roomId, active = true }: LivePageProps) {
   }, [roomId, loadRoom]);
 
   useEffect(() => {
-    const onRefresh = () => loadRoom(roomId);
+    const onRefresh = () => {
+      void Promise.resolve(loadRoom(roomId, true)).finally(notifyRefreshDone);
+    };
     window.addEventListener("bilidesk:refresh-live", onRefresh);
     return () => {
       window.removeEventListener("bilidesk:refresh-live", onRefresh);

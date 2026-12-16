@@ -152,6 +152,10 @@ export function FollowingPage() {
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [listReady, setListReady] = useState(false);
+  const followingsRef = useRef<FollowingUp[]>([]);
+  const listReadyRef = useRef(false);
+  followingsRef.current = followings;
+  listReadyRef.current = listReady;
   const [error, setError] = useState("");
   const [taskMessage, setTaskMessage] = useState("");
   const [syncDialogOpen, setSyncDialogOpen] = useState(false);
@@ -263,16 +267,20 @@ export function FollowingPage() {
       order: FollowingOrder = "recent",
     ) => {
       const seq = ++loadSeqRef.current;
+      const silent =
+        !append && followingsRef.current.length > 0 && listReadyRef.current;
 
       if (append) {
         setLoadingMore(true);
       } else {
         setLoading(true);
         setError("");
-        setFollowings([]);
-        setPage(1);
-        setHasMore(false);
-        setListReady(false);
+        if (!silent) {
+          setFollowings([]);
+          setPage(1);
+          setHasMore(false);
+          setListReady(false);
+        }
       }
 
       try {
@@ -298,7 +306,7 @@ export function FollowingPage() {
         setHasMore(result.hasMore);
       } catch (err) {
         if (seq !== loadSeqRef.current) return;
-        if (!append) setFollowings([]);
+        if (!append && !silent) setFollowings([]);
         setError(formatError(err));
       } finally {
         if (seq === loadSeqRef.current) {
@@ -318,11 +326,14 @@ export function FollowingPage() {
       const seq = ++loadSeqRef.current;
       const hasCachedFollowings =
         useFollowingStore.getState().allFollowings != null;
+      const silent = followingsRef.current.length > 0 && listReadyRef.current;
 
-      if (!hasCachedFollowings) {
+      if (!silent) {
         setLoading(true);
         setError("");
-        setFollowings([]);
+        if (!hasCachedFollowings) setFollowings([]);
+      } else {
+        setError("");
       }
       setHasMore(false);
 
@@ -332,7 +343,7 @@ export function FollowingPage() {
         setFollowings(result);
       } catch (err) {
         if (seq !== loadSeqRef.current) return;
-        setFollowings([]);
+        if (!silent) setFollowings([]);
         setError(formatError(err));
       } finally {
         if (seq === loadSeqRef.current) {
@@ -698,8 +709,11 @@ export function FollowingPage() {
   };
 
   const showListLoading = isLocalMode
-    ? !listReady
-    : !sidebarReady || selectedTagId == null || !listReady || loading;
+    ? !listReady && followings.length === 0
+    : (!sidebarReady && followings.length === 0) ||
+      selectedTagId == null ||
+      (!listReady && followings.length === 0) ||
+      (loading && followings.length === 0);
 
   const changeSort = (next: FollowingSort) => {
     localStorage.setItem(SORT_STORAGE_KEY, next);
@@ -1033,7 +1047,12 @@ export function FollowingPage() {
                   : "加载关注列表..."}
               </div>
             ) : (
-              <div className="grid grid-cols-1 gap-3 p-6 md:grid-cols-2 xl:grid-cols-3">
+              <div
+                className={cn(
+                  "grid grid-cols-1 gap-3 p-6 md:grid-cols-2 xl:grid-cols-3",
+                  loading && followings.length > 0 && "opacity-60",
+                )}
+              >
                 {displayFollowings.map((up) => (
                   <FollowingUpCard
                     key={up.mid}

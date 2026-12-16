@@ -41,9 +41,7 @@ export function TopBar({ title, subtitle }: TopBarProps) {
   const favoritesRefreshing = useFavoritesStore((state) => state.refreshing);
   const watchLaterRefresh = useWatchLaterStore((state) => state.refresh);
   const watchLaterRefreshing = useWatchLaterStore((state) => state.refreshing);
-  const [eventRefreshPath, setEventRefreshPath] = useState<string | null>(
-    null,
-  );
+  const [eventRefreshPath, setEventRefreshPath] = useState<string | null>(null);
 
   const isHome = location.pathname === "/";
   const isHomeLive = isHome && homeTab === "live";
@@ -108,6 +106,7 @@ export function TopBar({ title, subtitle }: TopBarProps) {
 
   const handleRefresh = () => {
     if (isSearching) {
+      setEventRefreshPath(location.pathname);
       window.dispatchEvent(
         new CustomEvent("bilidesk:refresh-search", {
           detail: { query: searchQuery, order: searchOrder },
@@ -121,9 +120,9 @@ export function TopBar({ title, subtitle }: TopBarProps) {
     else if (isFavorites) void favoritesRefresh();
     else if (isWatchLater) void watchLaterRefresh();
     else if (isDynamics) {
-      window.dispatchEvent(new CustomEvent("bilidesk:refresh-dynamics"));
+      dispatchPageRefresh("bilidesk:refresh-dynamics");
     } else if (isHistory) {
-      window.dispatchEvent(new CustomEvent("bilidesk:refresh-history"));
+      dispatchPageRefresh("bilidesk:refresh-history");
     } else if (isPopular) {
       dispatchPageRefresh("bilidesk:refresh-popular");
     } else if (isCollections) {
@@ -131,9 +130,9 @@ export function TopBar({ title, subtitle }: TopBarProps) {
     } else if (isMessages) {
       dispatchPageRefresh("bilidesk:refresh-messages");
     } else if (isVideo) {
-      window.dispatchEvent(new CustomEvent("bilidesk:refresh-video"));
+      dispatchPageRefresh("bilidesk:refresh-video");
     } else if (isLive) {
-      window.dispatchEvent(new CustomEvent("bilidesk:refresh-live"));
+      dispatchPageRefresh("bilidesk:refresh-live");
     }
   };
 
@@ -166,10 +165,10 @@ export function TopBar({ title, subtitle }: TopBarProps) {
                     : isMessages
                       ? "刷新消息"
                       : isVideo
-                  ? "刷新播放器"
-                  : isLive
-                    ? "刷新直播"
-                    : "刷新稍后再看";
+                        ? "刷新播放器"
+                        : isLive
+                          ? "刷新直播"
+                          : "刷新稍后再看";
 
   return (
     <header

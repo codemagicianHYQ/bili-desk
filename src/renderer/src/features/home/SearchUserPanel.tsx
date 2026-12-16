@@ -80,7 +80,7 @@ export function SearchUserPanel({ keyword, active }: SearchUserPanelProps) {
         setHasMore(result.hasMore);
       } catch (err) {
         if (seq !== loadSeqRef.current) return;
-        setUsers([]);
+        setUsers((prev) => (prev.length > 0 ? prev : []));
         setError(formatError(err));
       } finally {
         if (seq === loadSeqRef.current) setLoading(false);
@@ -92,6 +92,18 @@ export function SearchUserPanel({ keyword, active }: SearchUserPanelProps) {
   useEffect(() => {
     if (!active || !keyword.trim()) return;
     void load(keyword, 1, order, userType);
+  }, [active, keyword, order, userType, load]);
+
+  useEffect(() => {
+    const onRefresh = (event: Event) => {
+      if (!active || !keyword.trim()) return;
+      const detail = (event as CustomEvent<{ query?: string }>).detail;
+      if (detail?.query && detail.query.trim() !== keyword.trim()) return;
+      void load(keyword, 1, order, userType);
+    };
+    window.addEventListener("bilidesk:refresh-search", onRefresh);
+    return () =>
+      window.removeEventListener("bilidesk:refresh-search", onRefresh);
   }, [active, keyword, order, userType, load]);
 
   const totalPages = Math.max(1, Math.ceil(total / USER_PAGE_SIZE));

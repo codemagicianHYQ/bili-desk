@@ -18,6 +18,7 @@ import {
   type DynamicsTabCache,
 } from "@/lib/session-data-cache";
 import { Loader2 } from "lucide-react";
+import { notifyRefreshDone } from "@/lib/page-refresh";
 
 type UiTab = "all" | "video" | "live" | "text";
 
@@ -114,8 +115,8 @@ export function DynamicsPage() {
       });
     } catch (err) {
       setLiveError(formatError(err));
-      setLiveRooms([]);
-      setLiveCount(0);
+      setLiveRooms((prev) => (prev.length > 0 ? prev : []));
+      setLiveCount((prev) => (prev > 0 ? prev : 0));
     } finally {
       setLiveLoading(false);
     }
@@ -196,7 +197,7 @@ export function DynamicsPage() {
       } catch (err) {
         if (!isCurrent()) return;
         setError(formatError(err));
-        if (!append) setItems([]);
+        if (!append) setItems((prev) => (prev.length > 0 ? prev : []));
         setHasMore(false);
       } finally {
         if (isCurrent()) {
@@ -253,13 +254,13 @@ export function DynamicsPage() {
       scrollRef.current?.scrollTo({ top: 0 });
       if (tab === "live") {
         dynamicsLiveCache.delete("following");
-        void loadLives();
+        void loadLives().finally(notifyRefreshDone);
         return;
       }
       dynamicsTabCache.delete(tab);
       offsetRef.current = "";
       emptyFilterPagesRef.current = 0;
-      void load(tab, false);
+      void load(tab, false).finally(notifyRefreshDone);
     };
     window.addEventListener("bilidesk:refresh-dynamics", onRefresh);
     return () =>

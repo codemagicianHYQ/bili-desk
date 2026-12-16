@@ -26,6 +26,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { PaginationBar } from "@/components/ui/pagination-bar";
 import { savePlaybackProgress } from "@/lib/playback-progress";
 import { cn } from "@/lib/utils";
+import { notifyRefreshDone } from "@/lib/page-refresh";
 import { parseBiliAppPath } from "@shared/utils/bili-app-link";
 import { useAppStore } from "@/stores/app-store";
 import {
@@ -650,7 +651,7 @@ export function HistoryPage() {
         if (seq !== loadSeqRef.current) return;
         setError(formatError(err));
         if (!pageCacheRef.current.has(targetPage)) {
-          setItems([]);
+          setItems((prev) => (prev.length > 0 ? prev : []));
           setHasMore(false);
         }
       } finally {
@@ -677,7 +678,7 @@ export function HistoryPage() {
 
   useEffect(() => {
     const onRefresh = () => {
-      void fetchPage(1, { force: true });
+      void fetchPage(1, { force: true }).finally(notifyRefreshDone);
     };
     window.addEventListener("bilidesk:refresh-history", onRefresh);
     return () =>

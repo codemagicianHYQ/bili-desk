@@ -524,8 +524,8 @@ export function PopularPage() {
   const loading =
     (tab === "popular" && popularLoading && popularVideos.length === 0) ||
     (tab === "weekly" && weeklyLoading && weeklyVideos.length === 0) ||
-    (tab === "precious" && preciousLoading) ||
-    (tab === "ranking" && rankingLoading) ||
+    (tab === "precious" && preciousLoading && preciousVideos.length === 0) ||
+    (tab === "ranking" && rankingLoading && rankingVideos.length === 0) ||
     (tab === "music" && musicLoading && musicItems.length === 0);
 
   const error =
@@ -794,7 +794,14 @@ export function PopularPage() {
           </div>
         ) : (
           <>
-            <div className="grid grid-cols-1 gap-1 p-4 xl:grid-cols-2">
+            <div
+              className={cn(
+                "grid grid-cols-1 gap-1 p-4 xl:grid-cols-2",
+                (preciousLoading || rankingLoading) &&
+                  displayVideos.length > 0 &&
+                  "opacity-60",
+              )}
+            >
               {displayVideos.map((video, index) => (
                 <PopularVideoCard
                   key={video.bvid}

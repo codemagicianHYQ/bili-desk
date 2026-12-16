@@ -67,8 +67,7 @@ export function SearchMediaPanel({
         onTotalChangeRef.current?.(result.total);
       } catch (err) {
         if (seq !== loadSeqRef.current) return;
-        setItems([]);
-        setTotal(0);
+        setItems((prev) => (prev.length > 0 ? prev : []));
         setError(formatError(err, kind));
       } finally {
         if (seq === loadSeqRef.current) setLoading(false);
@@ -80,6 +79,18 @@ export function SearchMediaPanel({
   useEffect(() => {
     if (!active || !keyword.trim()) return;
     void load(keyword, 1);
+  }, [active, keyword, kind, load]);
+
+  useEffect(() => {
+    const onRefresh = (event: Event) => {
+      if (!active || !keyword.trim()) return;
+      const detail = (event as CustomEvent<{ query?: string }>).detail;
+      if (detail?.query && detail.query.trim() !== keyword.trim()) return;
+      void load(keyword, 1);
+    };
+    window.addEventListener("bilidesk:refresh-search", onRefresh);
+    return () =>
+      window.removeEventListener("bilidesk:refresh-search", onRefresh);
   }, [active, keyword, kind, load]);
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));

@@ -647,7 +647,13 @@ export function WatchLaterPage() {
                 </div>
               ) : (
                 <div
-                  className={cn("grid gap-4", GRID_COLS_CLASS[homeGridColumns])}
+                  className={cn(
+                    "grid gap-4",
+                    GRID_COLS_CLASS[homeGridColumns],
+                    (loading || refreshing) &&
+                      tabVideos.length > 0 &&
+                      "opacity-60",
+                  )}
                 >
                   {pageVideos.map((item) => (
                     <WatchLaterCard
