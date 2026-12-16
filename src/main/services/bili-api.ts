@@ -13382,7 +13382,8 @@ class BiliApiService {
       );
       const code = Number(res.data?.code);
       if (code === 0) {
-        return this.normalizeArchivesPage(res.data?.data, mid, page);
+        const pageResult = this.normalizeArchivesPage(res.data?.data, mid, page);
+        return this.completeSeasonArchives(seasonId, page, pageResult);
       }
       lastMessage = String(res.data?.message ?? "");
       const blocked = code === -352 || code === -412 || res.status === 412;
@@ -13402,6 +13403,45 @@ class BiliApiService {
           : "合集视频获取被 B 站风控拦截，请稍后再试",
       );
     }
+  }
+
+  /**
+   * 空间合集稿件接口有时 code=0、total 仍是全集，但 archives 只返回其中一部分。
+   * 收藏合集接口更完整，条数对不上时用它补齐当前页。
+   */
+  private async completeSeasonArchives(
+    seasonId: number,
+    page: number,
+    pageResult: UpVideosPage,
+  ): Promise<UpVideosPage> {
+    const pageSize = 30;
+    const expected = Math.min(
+      pageSize,
+      Math.max(0, pageResult.total - (page - 1) * pageSize),
+    );
+    if (expected <= 0 || pageResult.videos.length >= expected) {
+      return pageResult;
+    }
+
+    try {
+      const fallback = await this.getFavSeasonArchives(
+        seasonId,
+        page,
+        pageSize,
+      );
+      if (fallback.videos.length > pageResult.videos.length) {
+        const total = fallback.total || pageResult.total;
+        return {
+          ...fallback,
+          total,
+          hasMore: page * pageSize < total,
+        };
+      }
+    } catch {
+      // 收藏接口也失败时，先展示空间接口已经拿到的视频
+    }
+
+    return pageResult;
   }
 
   /** 收藏夹里的合集接口：不需要 WBI，风控比空间接口宽松 */
