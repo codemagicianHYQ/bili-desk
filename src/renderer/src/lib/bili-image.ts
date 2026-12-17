@@ -1,10 +1,7 @@
+import { normalizeBiliImageUrl } from "@shared/utils/bili-image-url";
+
 export function normalizeBiliImage(url: string): string {
-  if (!url) return "";
-  if (url.startsWith("//")) return `https:${url}`;
-  if (url.startsWith("http://")) return url.replace(/^http:/, "https:");
-  if (url.startsWith("https://")) return url;
-  if (url.startsWith("/")) return `https://i0.hdslb.com${url}`;
-  return `https://${url}`;
+  return normalizeBiliImageUrl(url);
 }
 
 export function normalizeVideoCover(url: string): string {

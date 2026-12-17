@@ -11,6 +11,7 @@ import { session } from "electron";
 import { defaultHeaders, getCsrf, invalidateWbiCache, signParams } from "./wbi";
 import { decodeDmWebViewCommandDms } from "./dm-command-proto";
 import { buildDashMpdXml } from "@shared/utils/bilibili-dash";
+import { normalizeBiliImageUrl } from "@shared/utils/bili-image-url";
 import { wrapMediaUrl, wrapMpd } from "./media-proxy";
 import {
   BILI_DEFAULT_QN,
@@ -7929,7 +7930,7 @@ class BiliApiService {
     ];
     for (const raw of candidates) {
       const url = this.normalizeBfsUrl(String(raw ?? ""));
-      if (url) return url;
+      if (/^https:\/\//i.test(url)) return url;
     }
     return "";
   }
@@ -10098,12 +10099,7 @@ class BiliApiService {
   }
 
   private normalizeBfsUrl(path: string): string {
-    if (!path) return "";
-    if (path.startsWith("//")) return `https:${path}`;
-    if (path.startsWith("http://")) return path.replace(/^http:/, "https:");
-    if (path.startsWith("https://")) return path;
-    if (path.startsWith("/")) return `https://i0.hdslb.com${path}`;
-    return path;
+    return normalizeBiliImageUrl(path);
   }
 
   private normalizeVideoCoverUrl(url: string): string {
@@ -13382,7 +13378,11 @@ class BiliApiService {
       );
       const code = Number(res.data?.code);
       if (code === 0) {
-        const pageResult = this.normalizeArchivesPage(res.data?.data, mid, page);
+        const pageResult = this.normalizeArchivesPage(
+          res.data?.data,
+          mid,
+          page,
+        );
         return this.completeSeasonArchives(seasonId, page, pageResult);
       }
       lastMessage = String(res.data?.message ?? "");
