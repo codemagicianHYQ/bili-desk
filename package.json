@@ -86,6 +86,10 @@
       {
         "from": "resources/aicu-fetch.py",
         "to": "aicu-fetch.py"
+      },
+      {
+        "from": "scripts/cursor-ai-worker.mjs",
+        "to": "cursor-ai/cursor-ai-worker.mjs"
       }
     ],
     "win": {

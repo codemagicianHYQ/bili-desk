@@ -8,6 +8,61 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createInterface } from "node:readline";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const workerDir = path.dirname(fileURLToPath(import.meta.url));
+let cursorSdkPromise;
+
+function sdkPackageRoots() {
+  return [
+    workerDir,
+    path.join(workerDir, "..", "resources", "cursor-ai"),
+    path.join(workerDir, "..", "app.asar.unpacked"),
+    process.cwd(),
+    path.join(process.cwd(), "resources", "cursor-ai"),
+  ];
+}
+
+function resolveSdkEntry(root) {
+  const pkgPath = path.join(
+    root,
+    "node_modules",
+    "@cursor",
+    "sdk",
+    "package.json",
+  );
+  if (!fs.existsSync(pkgPath)) return "";
+  const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
+  const exported = pkg.exports?.["."];
+  const relative =
+    (exported &&
+      typeof exported === "object" &&
+      (exported.import || exported.default)) ||
+    pkg.module ||
+    "dist/esm/index.js";
+  const entry = path.join(path.dirname(pkgPath), relative);
+  return fs.existsSync(entry) ? entry : "";
+}
+
+async function loadCursorSdk() {
+  if (!cursorSdkPromise) {
+    cursorSdkPromise = (async () => {
+      try {
+        return await import("@cursor/sdk");
+      } catch (firstError) {
+        for (const root of sdkPackageRoots()) {
+          const entry = resolveSdkEntry(root);
+          if (!entry) continue;
+          return import(pathToFileURL(entry).href);
+        }
+        const detail =
+          firstError instanceof Error ? firstError.message : String(firstError);
+        throw new Error(`找不到 @cursor/sdk（${detail}）`);
+      }
+    })();
+  }
+  return cursorSdkPromise;
+}
 
 function reply(payload) {
   process.stdout.write(`${JSON.stringify(payload)}\n`);
@@ -29,7 +84,7 @@ async function readRequest() {
 }
 
 async function ensureStore(storeDir) {
-  const { Cursor, JsonlLocalAgentStore } = await import("@cursor/sdk");
+  const { Cursor, JsonlLocalAgentStore } = await loadCursorSdk();
   const root = storeDir || path.join(process.cwd(), ".cursor-sdk-store");
   fs.mkdirSync(root, { recursive: true });
   const store = new JsonlLocalAgentStore(root);
@@ -38,7 +93,7 @@ async function ensureStore(storeDir) {
 }
 
 async function runChat(req, store) {
-  const { Agent } = await import("@cursor/sdk");
+  const { Agent } = await loadCursorSdk();
   const apiKey = String(req.apiKey || "").trim();
   const modelId = String(req.model || "composer-2.5").trim() || "composer-2.5";
   const cwd = String(req.cwd || process.cwd());

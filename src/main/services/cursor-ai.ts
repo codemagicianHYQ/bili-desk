@@ -72,12 +72,15 @@ export function toPlainCursorError(
 
 function resolveWorkerPath(): string {
   const candidates = [
+    // 打包后脚本在 resources 里，系统 Node 读不了 asar 内路径
+    path.join(process.resourcesPath || "", "cursor-ai", "cursor-ai-worker.mjs"),
+    path.join(process.resourcesPath || "", "cursor-ai-worker.mjs"),
     path.join(process.cwd(), "scripts", "cursor-ai-worker.mjs"),
     path.join(app.getAppPath(), "scripts", "cursor-ai-worker.mjs"),
     path.join(__dirname, "..", "..", "..", "scripts", "cursor-ai-worker.mjs"),
   ];
   for (const candidate of candidates) {
-    if (fs.existsSync(candidate)) return candidate;
+    if (candidate && fs.existsSync(candidate)) return candidate;
   }
   throw new Error(
     `找不到 scripts/cursor-ai-worker.mjs（已试：${candidates.join(" | ")}）`,
