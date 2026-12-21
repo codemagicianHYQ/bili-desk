@@ -5,7 +5,7 @@ import {
   inferAiProviderId,
   isCursorProvider,
 } from "@shared/ai-providers";
-import type { AiConfig } from "@shared/types";
+import type { AiConfig, AiProviderId } from "@shared/types";
 import { cursorChat, hasCursorCredentials, normalizeApiKey } from "./cursor-ai";
 
 export class AiService {
@@ -28,7 +28,29 @@ export class AiService {
       appStore.set("ai", migrated);
       return migrated;
     }
-    return { ...raw, provider };
+    // 旧配置只有一份 apiKey，归到当时选中的平台
+    const apiKeys: Partial<Record<AiProviderId, string>> = raw.apiKeys
+      ? { ...raw.apiKeys }
+      : raw.apiKey
+        ? { [provider]: raw.apiKey }
+        : {};
+    const customBaseUrl =
+      raw.customBaseUrl ??
+      (provider === "custom" && !raw.baseUrl.startsWith("cursor://")
+        ? raw.baseUrl
+        : undefined);
+    return {
+      ...raw,
+      provider,
+      apiKeys,
+      apiKey: apiKeys[provider] ?? "",
+      customBaseUrl,
+    };
+  }
+
+  /** 某个平台已保存的 Key（不一定是当前平台） */
+  getProviderKey(provider: AiProviderId): string {
+    return this.getConfig().apiKeys?.[provider] ?? "";
   }
 
   setConfig(config: Partial<AiConfig>): AiConfig {
@@ -37,28 +59,43 @@ export class AiService {
       config.provider ??
       current.provider ??
       inferAiProviderId(config.baseUrl ?? current.baseUrl);
-    const baseUrl = (config.baseUrl ?? current.baseUrl ?? "").trim();
-    // 误点「自定义」但 URL 仍是 cursor://sdk 时，纠正回 cursor，避免 Key 语义混乱
-    if (
-      isCursorProvider(provider, baseUrl) ||
-      baseUrl.startsWith("cursor://")
-    ) {
+    let baseUrl = (config.baseUrl ?? current.baseUrl ?? "").trim();
+    // 自定义地址允许留空（还没填），但不能沿用别的平台的地址
+    if (provider === "custom" && baseUrl.startsWith("cursor://")) {
+      baseUrl = "";
+    }
+    if (isCursorProvider(provider, baseUrl)) {
       provider = "cursor";
+    }
+    if (!baseUrl && provider !== "custom") {
+      baseUrl = getAiProviderPreset(provider).baseUrl || current.baseUrl;
+    }
+    const customBaseUrl =
+      provider === "custom"
+        ? baseUrl
+        : (config.customBaseUrl ?? current.customBaseUrl);
+    const apiKeys: Partial<Record<AiProviderId, string>> = {
+      ...current.apiKeys,
+    };
+    for (const [id, key] of Object.entries(config.apiKeys ?? {})) {
+      const normalized = normalizeApiKey(key);
+      if (normalized) apiKeys[id as AiProviderId] = normalized;
+      else delete apiKeys[id as AiProviderId];
+    }
+    // 只传 apiKey 时视为当前平台的 Key；空串不覆盖已存的，避免刷新时误清
+    if ("apiKey" in config) {
+      const normalized = normalizeApiKey(config.apiKey);
+      if (normalized) apiKeys[provider] = normalized;
     }
     const next: AiConfig = {
       ...current,
       ...config,
       provider,
-      baseUrl: baseUrl || current.baseUrl,
+      baseUrl,
+      customBaseUrl,
+      apiKeys,
+      apiKey: apiKeys[provider] ?? "",
     };
-    // 未显式传入 apiKey 时保留原值；禁止用空串误覆盖已保存的 Key
-    if (!("apiKey" in config)) {
-      next.apiKey = current.apiKey;
-    } else if (!String(config.apiKey ?? "").trim() && current.apiKey) {
-      next.apiKey = current.apiKey;
-    } else if ("apiKey" in config) {
-      next.apiKey = normalizeApiKey(config.apiKey) ?? "";
-    }
     appStore.set("ai", next);
     return next;
   }

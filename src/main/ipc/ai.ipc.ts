@@ -71,8 +71,9 @@ export function registerAiIpc(): void {
   ipcMain.handle(IPC.AI_CURSOR_MODELS, (_e, apiKey?: string) =>
     wrapIpc(async () => {
       try {
-        const config = aiService.getConfig();
-        const key = String(apiKey ?? config.apiKey ?? "").trim();
+        const key = String(
+          apiKey || aiService.getProviderKey("cursor") || "",
+        ).trim();
         return await listCursorModels(key || undefined);
       } catch (err) {
         // 模型列表失败时不要打崩应用：回空列表，错误交给渲染进程用 modelsError 展示

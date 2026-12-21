@@ -2086,7 +2086,12 @@ export interface AiConfig {
   /** 平台预设；旧数据可能没有，按 baseUrl 推断 */
   provider?: AiProviderId;
   baseUrl: string;
+  /** 当前平台的 Key，等于 apiKeys[provider] */
   apiKey: string;
+  /** 每个平台各存一份 Key，切换平台不串用 */
+  apiKeys?: Partial<Record<AiProviderId, string>>;
+  /** 「自定义」平台自己的网关地址，切到别的平台再切回来还在 */
+  customBaseUrl?: string;
   model: string;
 }
 

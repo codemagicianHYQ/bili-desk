@@ -16,7 +16,19 @@ function emptyAi(): AiConfig {
     provider: "cursor",
     baseUrl: "cursor://sdk",
     apiKey: "",
+    apiKeys: {},
     model: "composer-2.5",
+  };
+}
+
+/** 把输入框里的 Key 记回当前平台，保存时整份带上 */
+function withCurrentKey(config: AiConfig, provider: AiProviderId): AiConfig {
+  const apiKey = config.apiKey.trim();
+  return {
+    ...config,
+    provider,
+    apiKey,
+    apiKeys: { ...config.apiKeys, [provider]: apiKey },
   };
 }
 
@@ -104,29 +116,37 @@ export function AiConfigPanel() {
   }, [usingCursor, cursorModels, preset.models]);
 
   const selectProvider = (id: AiProviderId) => {
+    if (id === providerId) return;
     const next = getAiProviderPreset(id);
-    setAi((prev) => ({
-      ...prev,
-      provider: id,
-      baseUrl: next.baseUrl || prev.baseUrl,
-      model:
-        id === "custom"
-          ? prev.model
-          : next.models.includes(prev.model)
-            ? prev.model
-            : (next.models[0] ?? prev.model),
-      apiKey: next.local && !prev.apiKey ? "" : prev.apiKey,
-    }));
+    setAi((prev) => {
+      const stashed = withCurrentKey(prev, providerId);
+      const customBaseUrl =
+        providerId === "custom" ? prev.baseUrl.trim() : prev.customBaseUrl;
+      return {
+        ...stashed,
+        provider: id,
+        customBaseUrl,
+        baseUrl: id === "custom" ? (customBaseUrl ?? "") : next.baseUrl,
+        model:
+          id === "custom"
+            ? providerId === "cursor"
+              ? ""
+              : prev.model
+            : next.models.includes(prev.model)
+              ? prev.model
+              : (next.models[0] ?? prev.model),
+        apiKey: stashed.apiKeys?.[id] ?? "",
+      };
+    });
+    setShowKey(false);
     setCustomModel(id === "custom" || id === "doubao");
     setTestMessage("");
   };
 
   const saveAi = async () => {
     const next = await window.biliDesk.ai.setConfig({
-      ...ai,
-      provider: providerId,
+      ...withCurrentKey(ai, providerId),
       baseUrl: ai.baseUrl.trim(),
-      apiKey: ai.apiKey.trim(),
       model: ai.model.trim(),
     });
     setAi(next);
@@ -140,10 +160,8 @@ export function AiConfigPanel() {
     setTestMessage("");
     try {
       await window.biliDesk.ai.setConfig({
-        ...ai,
-        provider: providerId,
+        ...withCurrentKey(ai, providerId),
         baseUrl: ai.baseUrl.trim(),
-        apiKey: ai.apiKey.trim(),
         model: ai.model.trim(),
       });
       const result = await window.biliDesk.ai.testConnection();
