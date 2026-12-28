@@ -438,40 +438,55 @@ export function DynamicsPage() {
                 暂无相关动态
               </p>
             ) : (
-              <div
-                className={cn(
-                  columns === 2 ? "grid grid-cols-2 gap-4" : "space-y-4",
-                )}
-              >
-                {items.map((item) => (
-                  <div key={item.id} className="min-w-0">
-                    <DynamicFeedCard
-                      item={item}
-                      onRemoved={(id) => {
-                        setItems((prev) =>
-                          prev.filter((entry) => entry.id !== id),
-                        );
-                        rewriteDynamicsCache((list) =>
-                          list.filter((entry) => entry.id !== id),
-                        );
-                      }}
-                      onUnfollowed={(mid) => {
-                        setItems((prev) =>
-                          prev.filter((entry) => entry.authorMid !== mid),
-                        );
-                        rewriteDynamicsCache((list) =>
-                          list.filter((entry) => entry.authorMid !== mid),
-                        );
-                      }}
-                    />
-                  </div>
-                ))}
+              <>
+                <div
+                  className={cn(
+                    columns === 2
+                      ? "grid grid-cols-2 items-start gap-4"
+                      : "space-y-4",
+                  )}
+                >
+                  {(columns === 2
+                    ? [
+                        items.filter((_, index) => index % 2 === 0),
+                        items.filter((_, index) => index % 2 === 1),
+                      ]
+                    : [items]
+                  ).map((columnItems, columnIndex) => (
+                    <div
+                      key={columnIndex}
+                      className={cn(
+                        columns === 2 && "flex min-w-0 flex-col gap-4",
+                      )}
+                    >
+                      {columnItems.map((item) => (
+                        <DynamicFeedCard
+                          key={item.id}
+                          item={item}
+                          onRemoved={(id) => {
+                            setItems((prev) =>
+                              prev.filter((entry) => entry.id !== id),
+                            );
+                            rewriteDynamicsCache((list) =>
+                              list.filter((entry) => entry.id !== id),
+                            );
+                          }}
+                          onUnfollowed={(mid) => {
+                            setItems((prev) =>
+                              prev.filter((entry) => entry.authorMid !== mid),
+                            );
+                            rewriteDynamicsCache((list) =>
+                              list.filter((entry) => entry.authorMid !== mid),
+                            );
+                          }}
+                        />
+                      ))}
+                    </div>
+                  ))}
+                </div>
                 <div
                   ref={sentinelRef}
-                  className={cn(
-                    "py-4 text-center text-sm text-muted-foreground",
-                    columns === 2 && "col-span-2",
-                  )}
+                  className="py-4 text-center text-sm text-muted-foreground"
                 >
                   {loadingMore
                     ? "加载更多..."
@@ -479,17 +494,8 @@ export function DynamicsPage() {
                       ? "继续下滑加载更多"
                       : "已经到底啦"}
                 </div>
-                {error && (
-                  <p
-                    className={cn(
-                      "text-sm text-red-400",
-                      columns === 2 && "col-span-2",
-                    )}
-                  >
-                    {error}
-                  </p>
-                )}
-              </div>
+                {error && <p className="text-sm text-red-400">{error}</p>}
+              </>
             )}
           </div>
         )}
