@@ -480,10 +480,11 @@ export class FavClassifyEngine {
 
       const total = await classifyFavoriteItemsAsync(
         items,
-        (done, totalCount) => {
+        (done, totalCount, message) => {
           report({
-            progress: Math.round(5 + (done / totalCount) * 90),
-            message: `仅未分组：正在分类 ${done}/${totalCount}...`,
+            progress: Math.round(5 + (done / Math.max(totalCount, 1)) * 90),
+            message:
+              message || `仅未分组：正在分类 ${done}/${totalCount}...`,
           });
         },
         { resetCategories: false },
@@ -546,10 +547,10 @@ export class FavClassifyEngine {
 
       const total = await classifyFavoriteItemsAsync(
         items,
-        (done, totalCount) => {
+        (done, totalCount, message) => {
           report({
-            progress: Math.round(20 + (done / totalCount) * 75),
-            message: `正在分类 ${done}/${totalCount}...`,
+            progress: Math.round(20 + (done / Math.max(totalCount, 1)) * 75),
+            message: message || `正在分类 ${done}/${totalCount}...`,
           });
         },
         { resetCategories: false },

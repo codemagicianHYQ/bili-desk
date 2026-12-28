@@ -377,56 +377,82 @@ export class ClassifyEngine {
       let leftover = pending;
       if (useAi && pending.length > 0) {
         leftover = [];
-        const system = aiSystemPrompt(suggestedTreeText().join("\n"));
-        for (let index = 0; index < pending.length; index++) {
-          const { up, titles } = pending[index];
-          const prev = cache[String(up.mid)];
-          // 这版规则下 AI 已经试过还是没归上，浅层整理不再重复请求
-          if (prev?.aiTried && prev.version === version) {
-            leftover.push(pending[index]);
-            continue;
+        const system = [
+          aiSystemPrompt(suggestedTreeText().join("\n")),
+          "这次会一次给多位 UP。只返回 JSON 数组，不要其它文字：",
+          '[{"mid":数字,"l1":"一级","l2":"二级"}]',
+          "判断不了的那位把 l1 和 l2 留空。",
+        ].join("\n");
+        const batchSize = 12;
+        for (let start = 0; start < pending.length; start += batchSize) {
+          const batch = pending.slice(start, start + batchSize);
+          const todo: typeof batch = [];
+          for (const item of batch) {
+            const prev = cache[String(item.up.mid)];
+            // 这版规则下 AI 已经试过还是没归上，浅层整理不再重复请求
+            if (prev?.aiTried && prev.version === version) leftover.push(item);
+            else todo.push(item);
           }
-          if (index % 5 === 0) {
-            taxonomyRepo.updateTask(taskId, {
-              progress: Math.round(80 + (index / pending.length) * 15),
-              message: `AI 分类 ${index + 1}/${pending.length}：${up.uname}`,
-            });
-          }
+          if (todo.length === 0) continue;
+          taxonomyRepo.updateTask(taskId, {
+            progress: Math.round(80 + (start / pending.length) * 15),
+            message: `AI 分类 ${start + 1}–${start + batch.length}/${pending.length}`,
+          });
           try {
             const response = await aiService.chat(
               system,
-              [
-                `UP昵称: ${up.uname}`,
-                `签名: ${cleanUpSign(up.sign)}`,
-                `认证: ${up.official?.title ?? ""}`,
-                titles.length > 0
-                  ? `近期视频: ${titles.slice(0, 10).join(" | ")}`
-                  : "",
-              ]
-                .filter(Boolean)
-                .join("\n"),
+              todo
+                .map(({ up, titles }) =>
+                  [
+                    `mid: ${up.mid}`,
+                    `UP昵称: ${up.uname}`,
+                    `签名: ${cleanUpSign(up.sign)}`,
+                    `认证: ${up.official?.title ?? ""}`,
+                    titles.length > 0
+                      ? `近期视频: ${titles.slice(0, 10).join(" | ")}`
+                      : "",
+                  ]
+                    .filter(Boolean)
+                    .join("\n"),
+                )
+                .join("\n\n"),
             );
-            const parsed = JSON.parse(
-              response.match(/\{[\s\S]*\}/)?.[0] ?? "null",
-            ) as {
-              l1?: string;
-              l2?: string;
-            } | null;
-            const picked = normalizeAiPick(
-              String(parsed?.l1 ?? ""),
-              String(parsed?.l2 ?? ""),
+            const jsonText = response.match(/\[[\s\S]*\]/)?.[0];
+            const rows = jsonText
+              ? (JSON.parse(jsonText) as Array<{
+                  mid?: unknown;
+                  l1?: unknown;
+                  l2?: unknown;
+                }>)
+              : [];
+            const byMid = new Map(
+              rows.map((row) => [Number(row.mid), row] as const),
             );
-            if (picked) {
-              assign(up.mid, picked.l1, picked.l2, "ai", 80);
-              remember(up.mid, { ...picked, source: "ai", confidence: 80 });
-              aiCount++;
-              continue;
+            for (const item of todo) {
+              const row = byMid.get(item.up.mid);
+              const picked = normalizeAiPick(
+                String(row?.l1 ?? ""),
+                String(row?.l2 ?? ""),
+              );
+              if (picked) {
+                assign(item.up.mid, picked.l1, picked.l2, "ai", 80);
+                remember(item.up.mid, {
+                  ...picked,
+                  source: "ai",
+                  confidence: 80,
+                });
+                aiCount++;
+              } else {
+                leftover.push(item);
+              }
             }
           } catch {
-            aiFailed++;
-            aiErrored.add(up.mid);
+            aiFailed += todo.length;
+            for (const item of todo) {
+              aiErrored.add(item.up.mid);
+              leftover.push(item);
+            }
           }
-          leftover.push(pending[index]);
         }
         flushCache(true);
       }

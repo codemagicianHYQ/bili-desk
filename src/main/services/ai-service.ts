@@ -2,8 +2,9 @@ import axios from "axios";
 import { appStore } from "../store/app-store";
 import {
   getAiProviderPreset,
-  inferAiProviderId,
+  isClaudeProvider,
   isCursorProvider,
+  normalizeAiProviderId,
 } from "@shared/ai-providers";
 import type { AiConfig, AiProviderId } from "@shared/types";
 import { cursorChat, hasCursorCredentials, normalizeApiKey } from "./cursor-ai";
@@ -11,7 +12,7 @@ import { cursorChat, hasCursorCredentials, normalizeApiKey } from "./cursor-ai";
 export class AiService {
   getConfig(): AiConfig {
     const raw = appStore.get("ai");
-    const provider = raw.provider ?? inferAiProviderId(raw.baseUrl);
+    const provider = normalizeAiProviderId(raw.provider, raw.baseUrl ?? "");
     const keyEmpty = !String(raw.apiKey ?? "").trim();
     const looksLikeUnsetDeepseek =
       keyEmpty &&
@@ -55,10 +56,10 @@ export class AiService {
 
   setConfig(config: Partial<AiConfig>): AiConfig {
     const current = this.getConfig();
-    let provider =
-      config.provider ??
-      current.provider ??
-      inferAiProviderId(config.baseUrl ?? current.baseUrl);
+    let provider = normalizeAiProviderId(
+      config.provider ?? current.provider,
+      config.baseUrl ?? current.baseUrl,
+    );
     let baseUrl = (config.baseUrl ?? current.baseUrl ?? "").trim();
     // 自定义地址允许留空（还没填），但不能沿用别的平台的地址
     if (provider === "custom" && baseUrl.startsWith("cursor://")) {
@@ -124,6 +125,10 @@ export class AiService {
       return text;
     }
 
+    if (isClaudeProvider(config.provider, config.baseUrl)) {
+      return this.chatClaude(config, systemPrompt, userPrompt);
+    }
+
     const preset = getAiProviderPreset(config.provider);
     const baseUrl = (config.baseUrl || preset.baseUrl).replace(/\/$/, "");
     if (!baseUrl) {
@@ -160,6 +165,42 @@ export class AiService {
     );
 
     return res.data?.choices?.[0]?.message?.content ?? "";
+  }
+
+  /** Claude 官方 Messages 接口，不走 OpenAI 兼容层 */
+  private async chatClaude(
+    config: AiConfig,
+    systemPrompt: string,
+    userPrompt: string,
+  ): Promise<string> {
+    if (!config.apiKey) {
+      throw new Error("请先在设置页配置 Claude API Key");
+    }
+    const preset = getAiProviderPreset("claude");
+    const baseUrl = (config.baseUrl || preset.baseUrl).replace(/\/$/, "");
+    const res = await axios.post(
+      `${baseUrl}/v1/messages`,
+      {
+        model: config.model || preset.models[0],
+        max_tokens: 8192,
+        system: systemPrompt,
+        messages: [{ role: "user", content: userPrompt }],
+      },
+      {
+        headers: {
+          "Content-Type": "application/json",
+          "x-api-key": config.apiKey,
+          "anthropic-version": "2023-06-01",
+        },
+        timeout: 60000,
+      },
+    );
+    const blocks = Array.isArray(res.data?.content) ? res.data.content : [];
+    return blocks
+      .filter((block: { type?: string }) => block?.type === "text")
+      .map((block: { text?: string }) => String(block.text ?? ""))
+      .join("")
+      .trim();
   }
 
   /** 轻量连通测试：发一句极短对话 */

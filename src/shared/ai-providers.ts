@@ -2,13 +2,14 @@
 
 export type AiProviderId =
   | "cursor"
-  | "deepseek"
   | "openai"
+  | "claude"
+  | "gemini"
+  | "grok"
+  | "deepseek"
   | "qwen"
   | "zhipu"
   | "moonshot"
-  | "doubao"
-  | "siliconflow"
   | "ollama"
   | "custom";
 
@@ -48,21 +49,58 @@ export const AI_PROVIDER_PRESETS: AiProviderPreset[] = [
     placeholderKey: "cursor_... 或留空",
   },
   {
+    id: "openai",
+    label: "OpenAI",
+    description: "官方 GPT，需可访问 api.openai.com",
+    baseUrl: "https://api.openai.com/v1",
+    models: ["gpt-5.6-terra", "gpt-5.6-sol", "gpt-5.6-luna", "gpt-5.4-mini"],
+    docsUrl: "https://platform.openai.com/api-keys",
+    placeholderKey: "sk-...",
+  },
+  {
+    id: "claude",
+    label: "Claude",
+    description: "Anthropic 官方接口，适合长文本和归纳",
+    baseUrl: "https://api.anthropic.com",
+    models: [
+      "claude-sonnet-5-6",
+      "claude-opus-5-6",
+      "claude-haiku-5-5",
+      "claude-fable-5-2",
+    ],
+    docsUrl: "https://console.anthropic.com/settings/keys",
+    placeholderKey: "sk-ant-...",
+  },
+  {
+    id: "gemini",
+    label: "Gemini",
+    description: "Google AI Studio 的 OpenAI 兼容接口",
+    baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
+    models: [
+      "gemini-4-neon",
+      "gemini-4-hydrogen",
+      "gemini-4-carbon",
+      "gemini-helium",
+    ],
+    docsUrl: "https://aistudio.google.com/apikey",
+    placeholderKey: "AIza...",
+  },
+  {
+    id: "grok",
+    label: "Grok",
+    description: "xAI 官方接口，需选 Grok API 的 Key",
+    baseUrl: "https://api.x.ai/v1",
+    models: ["grok-4.7", "grok-4.6", "grok-4.5"],
+    docsUrl: "https://console.x.ai/",
+    placeholderKey: "xai-...",
+  },
+  {
     id: "deepseek",
     label: "DeepSeek",
     description: "性价比高，适合分组与长文本",
     baseUrl: "https://api.deepseek.com/v1",
     models: ["deepseek-chat", "deepseek-reasoner"],
     docsUrl: "https://platform.deepseek.com/api_keys",
-    placeholderKey: "sk-...",
-  },
-  {
-    id: "openai",
-    label: "OpenAI",
-    description: "官方 GPT，需可访问 api.openai.com",
-    baseUrl: "https://api.openai.com/v1",
-    models: ["gpt-4o-mini", "gpt-4o", "gpt-4.1-mini", "o4-mini"],
-    docsUrl: "https://platform.openai.com/api-keys",
     placeholderKey: "sk-...",
   },
   {
@@ -95,28 +133,6 @@ export const AI_PROVIDER_PRESETS: AiProviderPreset[] = [
       "moonshot-v1-128k",
     ],
     docsUrl: "https://platform.moonshot.cn/console/api-keys",
-    placeholderKey: "sk-...",
-  },
-  {
-    id: "doubao",
-    label: "豆包 / 火山方舟",
-    description: "模型名填接入点 ID（如 ep-xxxx）",
-    baseUrl: "https://ark.cn-beijing.volces.com/api/v3",
-    models: ["ep-xxxx"],
-    docsUrl: "https://console.volcengine.com/ark",
-    placeholderKey: "...",
-  },
-  {
-    id: "siliconflow",
-    label: "硅基流动",
-    description: "聚合多家开源模型，按量计费",
-    baseUrl: "https://api.siliconflow.cn/v1",
-    models: [
-      "deepseek-ai/DeepSeek-V3",
-      "Qwen/Qwen2.5-7B-Instruct",
-      "THUDM/glm-4-9b-chat",
-    ],
-    docsUrl: "https://cloud.siliconflow.cn/account/ak",
     placeholderKey: "sk-...",
   },
   {
@@ -155,13 +171,34 @@ export function inferAiProviderId(baseUrl: string): AiProviderId {
   if (url.startsWith("cursor://") || url.includes("cursor.sh")) return "cursor";
   if (url.includes("deepseek.com")) return "deepseek";
   if (url.includes("api.openai.com")) return "openai";
+  if (url.includes("anthropic.com")) return "claude";
+  if (url.includes("generativelanguage.googleapis.com")) return "gemini";
+  if (url.includes("api.x.ai") || url.includes("api.grok.com")) return "grok";
   if (url.includes("dashscope.aliyuncs.com")) return "qwen";
   if (url.includes("bigmodel.cn")) return "zhipu";
   if (url.includes("moonshot.cn")) return "moonshot";
-  if (url.includes("volces.com") || url.includes("volcengine")) return "doubao";
-  if (url.includes("siliconflow")) return "siliconflow";
   if (url.includes("11434") || url.includes("ollama")) return "ollama";
   return "custom";
+}
+
+/** 旧配置里的豆包 / 硅基流动已下架，改走自定义并保留原地址 */
+export function normalizeAiProviderId(
+  provider: string | undefined,
+  baseUrl: string,
+): AiProviderId {
+  if (provider === "doubao" || provider === "siliconflow") return "custom";
+  if (AI_PROVIDER_PRESETS.some((item) => item.id === provider)) {
+    return provider as AiProviderId;
+  }
+  return inferAiProviderId(baseUrl);
+}
+
+export function isClaudeProvider(
+  provider: AiProviderId | string | undefined,
+  baseUrl?: string,
+): boolean {
+  if (provider === "claude") return true;
+  return (baseUrl ?? "").toLowerCase().includes("anthropic.com");
 }
 
 /** 是否走 Cursor SDK（非 OpenAI 兼容 HTTP） */

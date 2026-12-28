@@ -107,7 +107,7 @@ type WorkerResponse =
  */
 function runCursorWorker(
   payload: Record<string, unknown>,
-  timeoutMs = 120_000,
+  timeoutMs = 240_000,
 ): Promise<unknown> {
   return new Promise((resolve, reject) => {
     let settled = false;

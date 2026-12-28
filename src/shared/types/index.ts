@@ -62,11 +62,9 @@ export interface VideoAiOutlineSection {
   points: VideoAiOutlinePoint[];
 }
 
-/** 评论区画像采样设置（按稿件可调） */
+/** 评论区画像采样设置。现在默认尽量拉完全部评论，这两个字段只留给旧调用。 */
 export interface CommentAiSampleOptions {
-  /** 热评页数 1–5，默认 3；评论少可设 1–2，评论多可设 4–5 */
   pages?: number;
-  /** 送给模型的文本条数上限 20–120，默认随页数估算 */
   maxLines?: number;
 }
 
@@ -78,8 +76,12 @@ export interface CommentAiPortrait {
   sentiment: string;
   notable: string[];
   sampleCount: number;
-  /** 本次实际采用的采样设置 */
+  /** 本次实际拉到的评论页数 */
   samplePages?: number;
+  /** 评论区接口给出的评论总数（含楼中楼） */
+  totalCount?: number;
+  /** 接口没能翻完，或楼中楼只补了一部分 */
+  truncated?: boolean;
 }
 
 /** 评论区画像生成进度 */

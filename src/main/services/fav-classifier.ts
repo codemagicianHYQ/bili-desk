@@ -1,5 +1,6 @@
 import { taxonomyRepo } from "../db/repositories/taxonomy";
 import { scoreEvidence, type TaxonomyMatch } from "./collection-taxonomy";
+import { aiService } from "./ai-service";
 import type { FavResource } from "@shared/types";
 import {
   FOLDER_TOPIC_ALIASES,
@@ -1237,9 +1238,142 @@ function classifyFavoriteTitleWithWriter(
   return { categoryL1Id: l1.id, categoryL2Id: l2Id, categoryL3Id: l3Id };
 }
 
+const FAV_AI_BATCH = 16;
+
+type FavProgress = (done: number, total: number, message?: string) => void;
+
+function pickExistingName(
+  names: string[],
+  raw: string,
+): string | undefined {
+  const name = raw.trim();
+  if (!name) return undefined;
+  return (
+    names.find((item) => item === name) ??
+    names.find((item) => item.includes(name) || name.includes(item))
+  );
+}
+
+function favTreePrompt(): string {
+  return taxonomyRepo
+    .peekTree()
+    .filter((l1) => l1.name.trim() !== "其他")
+    .map((l1) => {
+      const l2 = l1.children
+        .map((child) =>
+          child.children.length > 0
+            ? `${child.name}（${child.children.map((item) => item.name).join("/")}）`
+            : child.name,
+        )
+        .join("、");
+      return `- ${l1.name}：${l2 || "无二级"}`;
+    })
+    .join("\n");
+}
+
+/** 规则分进「其他」的收藏，再交给 AI 按现有目录判断 */
+async function refineUnmatchedFavoritesWithAi(
+  items: FavResource[],
+  onProgress: FavProgress | undefined,
+  total: number,
+): Promise<number> {
+  if (items.length === 0 || !aiService.isReady()) return 0;
+
+  const tree = taxonomyRepo
+    .peekTree()
+    .filter((l1) => l1.name.trim() !== "其他");
+  const system = [
+    "你是 B 站收藏视频分类助手。下面这些视频标题规则分不出来，请归入现有目录。",
+    "一级、二级、三级只能从目录里原样选。对不上三级就只给一级和二级；实在判断不了就 l1 留空。",
+    "目录：",
+    favTreePrompt(),
+    '只返回 JSON 数组，不要其它文字：[{"i":序号,"l1":"一级","l2":"二级","l3":"三级或空"}]',
+  ].join("\n");
+
+  const writer = taxonomyRepo.createClassificationWriter();
+  let placed = 0;
+
+  for (let start = 0; start < items.length; start += FAV_AI_BATCH) {
+    const batch = items.slice(start, start + FAV_AI_BATCH);
+    onProgress?.(
+      total,
+      total,
+      `AI 正在判断规则分不出的收藏 ${start + 1}–${start + batch.length}/${items.length}`,
+    );
+    const user = batch
+      .map((item, index) => {
+        const intro = item.intro
+          ? ` 简介：${item.intro.replace(/\s+/g, " ").slice(0, 80)}`
+          : "";
+        return `${index}. ${item.title} —— UP ${item.upper?.name || "未知"}${intro}`;
+      })
+      .join("\n");
+
+    try {
+      const reply = await aiService.chat(system, user);
+      const jsonText = reply.match(/\[[\s\S]*\]/)?.[0];
+      if (!jsonText) continue;
+      const rows = JSON.parse(jsonText) as Array<{
+        i?: unknown;
+        l1?: unknown;
+        l2?: unknown;
+        l3?: unknown;
+      }>;
+      const assignments: ReturnType<typeof buildAssignment>[] = [];
+      for (const row of rows) {
+        const item = batch[Number(row.i)];
+        if (!item) continue;
+        const l1Name = pickExistingName(
+          tree.map((node) => node.name),
+          String(row.l1 ?? ""),
+        );
+        const l1 = tree.find((node) => node.name === l1Name);
+        if (!l1) continue;
+        const l1Node = writer.findOrCreateL1(l1.name);
+        const l2Name = pickExistingName(
+          l1.children.map((child) => child.name),
+          String(row.l2 ?? ""),
+        );
+        let l2Id: number | null = null;
+        let l3Id: number | null = null;
+        if (l2Name) {
+          const l2Node = l1.children.find((child) => child.name === l2Name);
+          const l2 = writer.findOrCreateL2(l1Node.id, l2Name);
+          l2Id = l2.id;
+          const l3Name = pickExistingName(
+            (l2Node?.children ?? []).map((child) => child.name),
+            String(row.l3 ?? ""),
+          );
+          if (l3Name) {
+            const l3 = writer.findOrCreateL3(l2.id, l3Name);
+            l3Id = l3.id;
+            l2Id = l3.categoryL2Id;
+          }
+        }
+        assignments.push(
+          buildAssignment(item, {
+            categoryL1Id: l1Node.id,
+            categoryL2Id: l2Id,
+            categoryL3Id: l3Id,
+          }),
+        );
+      }
+      if (assignments.length > 0) {
+        writer.commitAssignments(assignments, { repair: false });
+        placed += assignments.length;
+      }
+    } catch {
+      // 这一批失败就留在「其他」，后面的批次继续
+    }
+    await yieldToEventLoop();
+  }
+
+  return placed;
+}
+
 export async function classifyFavoriteItemsAsync(
   items: FavResource[],
-  onProgress?: (done: number, total: number) => void,
+  onProgress?: FavProgress,
   options?: { resetCategories?: boolean },
 ): Promise<number> {
   taxonomyRepo.ensureExtendedFavTaxonomy();
@@ -1249,13 +1383,13 @@ export async function classifyFavoriteItemsAsync(
 
   const writer = taxonomyRepo.createClassificationWriter();
   const pending: ReturnType<typeof buildAssignment>[] = [];
+  const unmatched: FavResource[] = [];
 
   for (let index = 0; index < items.length; index++) {
     const item = items[index];
-    const match = classifyFavoriteTitleWithWriter(
-      writer,
-      buildFavClassifyText(item),
-    );
+    const text = buildFavClassifyText(item);
+    if (!matchTitleToCategory(text)) unmatched.push(item);
+    const match = classifyFavoriteTitleWithWriter(writer, text);
     pending.push(buildAssignment(item, match));
 
     const done = index + 1;
@@ -1272,6 +1406,10 @@ export async function classifyFavoriteItemsAsync(
       onProgress?.(done, items.length);
       await yieldToEventLoop();
     }
+  }
+
+  if (unmatched.length > 0) {
+    await refineUnmatchedFavoritesWithAi(unmatched, onProgress, items.length);
   }
 
   taxonomyRepo.repairTaxonomy();

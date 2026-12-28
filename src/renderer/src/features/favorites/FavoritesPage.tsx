@@ -1519,7 +1519,7 @@ export function FavoritesPage() {
         <div className="space-y-2 border-b border-border p-3">
           <p className="text-xs text-muted-foreground">
             {isLocalMode
-              ? "按标题打分归类，只在本地记录、不改 B 站收藏夹。「仅未分组」只重判未分组；「全部」会拉齐官方收藏并重判。"
+              ? "先按标题归类，规则分不出的再交给 AI。只在本地记录、不改 B 站收藏夹。「仅未分组」只重判未分组；「全部」会拉齐官方收藏并重判。"
               : "一条一条看标题就搬走，不再攒一批。本轮最多约 40 条，中间会停几秒。请不要连点。官方「其他」夹仍会并进 default 后删除。"}
           </p>
           {isLocalMode ? (

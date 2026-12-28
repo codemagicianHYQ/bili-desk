@@ -4,8 +4,8 @@ import type { AiConfig, AiProviderId, CursorModelOption } from "@shared/types";
 import {
   AI_PROVIDER_PRESETS,
   getAiProviderPreset,
-  inferAiProviderId,
   isCursorProvider,
+  normalizeAiProviderId,
 } from "@shared/ai-providers";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -46,7 +46,7 @@ export function AiConfigPanel() {
 
   useEffect(() => {
     void window.biliDesk.ai.getConfig().then((config) => {
-      const provider = config.provider ?? inferAiProviderId(config.baseUrl);
+      const provider = normalizeAiProviderId(config.provider, config.baseUrl);
       const preset = getAiProviderPreset(provider);
       setAi({ ...config, provider });
       setCustomModel(
@@ -58,8 +58,7 @@ export function AiConfigPanel() {
     });
   }, []);
 
-  const providerId = (ai.provider ??
-    inferAiProviderId(ai.baseUrl)) as AiProviderId;
+  const providerId = normalizeAiProviderId(ai.provider, ai.baseUrl);
   const preset = useMemo(() => getAiProviderPreset(providerId), [providerId]);
   const usingCursor = isCursorProvider(providerId, ai.baseUrl);
 
@@ -139,7 +138,7 @@ export function AiConfigPanel() {
       };
     });
     setShowKey(false);
-    setCustomModel(id === "custom" || id === "doubao");
+    setCustomModel(id === "custom");
     setTestMessage("");
   };
 
@@ -182,9 +181,9 @@ export function AiConfigPanel() {
   return (
     <section className="space-y-5">
       <p className="text-sm text-muted-foreground">
-        目前可先选「Cursor（试跑）」跑通评论画像等能力；DeepSeek / OpenAI
-        等字段已预留，有 Key 后再填即可。Cursor 的 Key 可留空（读环境变量
-        CURSOR_API_KEY，或本机执行 npm run
+        目前可先选「Cursor（试跑）」跑通评论画像等能力。也可以填
+        OpenAI、Claude、Gemini、Grok 等平台的 Key。Cursor 的 Key
+        可留空（读环境变量 CURSOR_API_KEY，或本机执行 npm run
         ai:cursor-login）。未配置可用模型时，UP 分组仍只跑本地规则。
       </p>
 
@@ -343,11 +342,7 @@ export function AiConfigPanel() {
               className="w-full rounded-lg border border-border bg-background px-3 py-2 font-mono text-sm outline-none focus:border-primary/50"
               value={ai.model}
               onChange={(e) => setAi({ ...ai, model: e.target.value })}
-              placeholder={
-                providerId === "doubao"
-                  ? "ep-xxxxxxxx（火山方舟接入点 ID）"
-                  : "model-name"
-              }
+              placeholder="model-name"
             />
           )}
           {usingCursor && (
@@ -358,11 +353,6 @@ export function AiConfigPanel() {
           )}
           {modelsError && (
             <p className="text-[11px] text-amber-500">{modelsError}</p>
-          )}
-          {providerId === "doubao" && (
-            <p className="text-[11px] text-muted-foreground">
-              豆包需在火山方舟控制台创建接入点，把接入点 ID 填到模型名。
-            </p>
           )}
         </div>
 

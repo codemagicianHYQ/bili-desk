@@ -956,6 +956,36 @@ export class TaxonomyRepository {
     return false;
   }
 
+  /** 分类进行中读目录，不跑 repair，避免把主进程卡住 */
+  peekTree(): CategoryTreeNode[] {
+    const data = getDbData();
+    return data.categoryL1
+      .slice()
+      .sort((a, b) => a.sortOrder - b.sortOrder)
+      .map((l1) => ({
+        id: l1.id,
+        name: l1.name,
+        icon: l1.icon,
+        sortOrder: l1.sortOrder,
+        children: data.categoryL2
+          .filter((l2) => l2.categoryL1Id === l1.id)
+          .sort((a, b) => a.sortOrder - b.sortOrder)
+          .map((l2) => ({
+            id: l2.id,
+            name: l2.name,
+            sortOrder: l2.sortOrder,
+            children: data.categoryL3
+              .filter((l3) => l3.categoryL2Id === l2.id)
+              .sort((a, b) => a.sortOrder - b.sortOrder)
+              .map((l3) => ({
+                id: l3.id,
+                name: l3.name,
+                sortOrder: l3.sortOrder,
+              })),
+          })),
+      }));
+  }
+
   getTree(): CategoryTreeNode[] {
     this.repairTaxonomy();
     const data = getDbData();
