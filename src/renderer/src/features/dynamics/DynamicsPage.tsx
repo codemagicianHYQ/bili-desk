@@ -18,7 +18,7 @@ import {
   dynamicsTabCache,
   type DynamicsTabCache,
 } from "@/lib/session-data-cache";
-import { Loader2 } from "lucide-react";
+import { Columns2, Loader2, Square } from "lucide-react";
 import { notifyRefreshDone } from "@/lib/page-refresh";
 
 type UiTab = "all" | "video" | "live" | "text";
@@ -26,6 +26,11 @@ type UiTab = "all" | "video" | "live" | "text";
 /** 过滤 Tab 连续空页上限，避免 IntersectionObserver 死循环狂拉 */
 const MAX_EMPTY_FILTER_PAGES = 8;
 const MAX_DYNAMIC_ITEMS = 300;
+const DYNAMICS_COLUMNS_KEY = "bilidesk-dynamics-columns";
+
+function readDynamicsColumns(): 1 | 2 {
+  return localStorage.getItem(DYNAMICS_COLUMNS_KEY) === "2" ? 2 : 1;
+}
 
 const TABS: Array<{ id: UiTab; label: string }> = [
   { id: "all", label: "全部" },
@@ -81,7 +86,13 @@ export function DynamicsPage() {
   const tabRef = useRef<UiTab>("all");
   const wasActiveRef = useRef(isActive);
   const [tab, setTab] = useState<UiTab>("all");
+  const [columns, setColumns] = useState<1 | 2>(readDynamicsColumns);
   const [publishOpen, setPublishOpen] = useState(false);
+
+  const changeColumns = (next: 1 | 2) => {
+    setColumns(next);
+    localStorage.setItem(DYNAMICS_COLUMNS_KEY, String(next));
+  };
   const [items, setItems] = useState<SpaceDynamicItem[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -318,13 +329,53 @@ export function DynamicsPage() {
             </button>
           ))}
         </SlidingTrack>
-        <button
-          type="button"
-          className="ml-auto rounded-full bg-primary/15 px-3 py-1.5 text-sm text-primary"
-          onClick={() => setPublishOpen(true)}
-        >
-          发动态
-        </button>
+        <div className="ml-auto flex items-center gap-2">
+          {tab !== "live" && (
+            <div
+              className="flex items-center rounded-full border border-border p-0.5"
+              role="group"
+              aria-label="动态列数"
+            >
+              <button
+                type="button"
+                title="单列"
+                aria-label="单列显示"
+                aria-pressed={columns === 1}
+                onClick={() => changeColumns(1)}
+                className={cn(
+                  "inline-flex h-7 w-7 items-center justify-center rounded-full transition-colors",
+                  columns === 1
+                    ? "bg-primary/15 text-primary"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                <Square className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                title="双列"
+                aria-label="双列显示"
+                aria-pressed={columns === 2}
+                onClick={() => changeColumns(2)}
+                className={cn(
+                  "inline-flex h-7 w-7 items-center justify-center rounded-full transition-colors",
+                  columns === 2
+                    ? "bg-primary/15 text-primary"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                <Columns2 className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+          <button
+            type="button"
+            className="rounded-full bg-primary/15 px-3 py-1.5 text-sm text-primary"
+            onClick={() => setPublishOpen(true)}
+          >
+            发动态
+          </button>
+        </div>
         <PublishDynamicDialog
           open={publishOpen}
           onClose={() => setPublishOpen(false)}
@@ -360,7 +411,12 @@ export function DynamicsPage() {
             )}
           </div>
         ) : (
-          <div className="mx-auto max-w-2xl space-y-4 p-6">
+          <div
+            className={cn(
+              "mx-auto p-6",
+              columns === 2 ? "max-w-6xl" : "max-w-2xl",
+            )}
+          >
             {loading && items.length === 0 ? (
               <p className="flex items-center justify-center py-16 text-sm text-muted-foreground">
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -382,32 +438,40 @@ export function DynamicsPage() {
                 暂无相关动态
               </p>
             ) : (
-              <>
+              <div
+                className={cn(
+                  columns === 2 ? "grid grid-cols-2 gap-4" : "space-y-4",
+                )}
+              >
                 {items.map((item) => (
-                  <DynamicFeedCard
-                    key={item.id}
-                    item={item}
-                    onRemoved={(id) => {
-                      setItems((prev) =>
-                        prev.filter((entry) => entry.id !== id),
-                      );
-                      rewriteDynamicsCache((list) =>
-                        list.filter((entry) => entry.id !== id),
-                      );
-                    }}
-                    onUnfollowed={(mid) => {
-                      setItems((prev) =>
-                        prev.filter((entry) => entry.authorMid !== mid),
-                      );
-                      rewriteDynamicsCache((list) =>
-                        list.filter((entry) => entry.authorMid !== mid),
-                      );
-                    }}
-                  />
+                  <div key={item.id} className="min-w-0">
+                    <DynamicFeedCard
+                      item={item}
+                      onRemoved={(id) => {
+                        setItems((prev) =>
+                          prev.filter((entry) => entry.id !== id),
+                        );
+                        rewriteDynamicsCache((list) =>
+                          list.filter((entry) => entry.id !== id),
+                        );
+                      }}
+                      onUnfollowed={(mid) => {
+                        setItems((prev) =>
+                          prev.filter((entry) => entry.authorMid !== mid),
+                        );
+                        rewriteDynamicsCache((list) =>
+                          list.filter((entry) => entry.authorMid !== mid),
+                        );
+                      }}
+                    />
+                  </div>
                 ))}
                 <div
                   ref={sentinelRef}
-                  className="py-4 text-center text-sm text-muted-foreground"
+                  className={cn(
+                    "py-4 text-center text-sm text-muted-foreground",
+                    columns === 2 && "col-span-2",
+                  )}
                 >
                   {loadingMore
                     ? "加载更多..."
@@ -415,8 +479,17 @@ export function DynamicsPage() {
                       ? "继续下滑加载更多"
                       : "已经到底啦"}
                 </div>
-                {error && <p className="text-sm text-red-400">{error}</p>}
-              </>
+                {error && (
+                  <p
+                    className={cn(
+                      "text-sm text-red-400",
+                      columns === 2 && "col-span-2",
+                    )}
+                  >
+                    {error}
+                  </p>
+                )}
+              </div>
             )}
           </div>
         )}

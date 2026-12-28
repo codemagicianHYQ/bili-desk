@@ -5,6 +5,15 @@ import type {
   MentionSuggestItem,
   TopicSuggest,
 } from "@shared/types";
+import {
+  AtSign,
+  CalendarClock,
+  Gift,
+  Hash,
+  Radio,
+  Vote,
+  X,
+} from "lucide-react";
 import { CommentImagePicker } from "@/components/comment/CommentImagePicker";
 import { imageFilesToPayload } from "@/components/comment/comment-images";
 import { Button } from "@/components/ui/button";
@@ -247,273 +256,349 @@ export function PublishDynamicDialog({
           role="dialog"
           aria-modal="true"
           data-glass-panel
-          className="bili-glass max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-border bg-card p-5 shadow-2xl"
+          className="bili-glass flex max-h-[85vh] w-full max-w-xl flex-col overflow-hidden rounded-3xl border border-border bg-card shadow-2xl"
           onClick={(event) => event.stopPropagation()}
         >
-          <h2 className="text-base font-semibold">
-            {editing ? "编辑动态" : "发动态"}
-          </h2>
-          <div className="relative mt-3">
-            <textarea
-              ref={textareaRef}
-              value={text}
-              onChange={(event) => {
-                const value = event.target.value.slice(0, 1000);
-                setText(value);
-                detectInlineMention(value, event.target.selectionStart);
-              }}
-              onKeyDown={(event) => {
-                if (!inlineMention || inlineHits.length === 0) return;
-                if (event.key === "ArrowDown") {
-                  event.preventDefault();
-                  setInlineIndex((prev) => (prev + 1) % inlineHits.length);
-                } else if (event.key === "ArrowUp") {
-                  event.preventDefault();
-                  setInlineIndex(
-                    (prev) =>
-                      (prev - 1 + inlineHits.length) % inlineHits.length,
-                  );
-                } else if (event.key === "Enter" || event.key === "Tab") {
-                  event.preventDefault();
-                  const hit = inlineHits[inlineIndex];
-                  if (hit) pickInlineMention(hit);
-                } else if (event.key === "Escape") {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  setInlineMention(null);
-                }
-              }}
-              onBlur={() =>
-                window.setTimeout(() => setInlineMention(null), 150)
-              }
-              rows={5}
-              placeholder="分享新鲜事，输入 @ 可以提到别人，#话题# 按你选中的话题发出"
-              className="w-full resize-none rounded-xl border border-border bg-background px-3 py-2 text-sm outline-none focus:border-primary/50"
-            />
-            {inlineMention && inlineHits.length > 0 && (
-              <ul
-                data-glass-popover=""
-                role="listbox"
-                className="absolute left-2 right-2 top-full z-10 mt-1 max-h-60 overflow-y-auto rounded-xl bg-card py-1 shadow-2xl ring-1 ring-border"
-              >
-                {inlineHits.map((user, index) => (
-                  <li key={user.mid}>
-                    <button
-                      type="button"
-                      className={cn(
-                        "flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm",
-                        index === inlineIndex
-                          ? "bg-primary/15"
-                          : "hover:bg-secondary",
-                      )}
-                      onMouseEnter={() => setInlineIndex(index)}
-                      onMouseDown={(event) => {
-                        event.preventDefault();
-                        pickInlineMention(user);
-                      }}
-                    >
-                      {user.face ? (
-                        <img
-                          src={user.face}
-                          alt=""
-                          referrerPolicy="no-referrer"
-                          className="h-6 w-6 shrink-0 rounded-full object-cover"
-                        />
-                      ) : (
-                        <span className="h-6 w-6 shrink-0 rounded-full bg-secondary" />
-                      )}
-                      <span className="min-w-0 flex-1 truncate">
-                        {user.name}
-                      </span>
-                      {user.followed && (
-                        <span className="shrink-0 text-[10px] text-primary">
-                          已关注
-                        </span>
-                      )}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-          <div className="mt-3">
-            <CommentImagePicker
-              files={files}
-              onChange={setFiles}
-              max={9}
+          <div className="flex items-center justify-between gap-3 border-b border-border/70 px-5 py-4">
+            <div>
+              <h2 className="text-base font-semibold">
+                {editing ? "编辑动态" : "发动态"}
+              </h2>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                {editing ? "改完后会同步到 B 站" : "写点什么，发给关注你的人"}
+              </p>
+            </div>
+            <button
+              type="button"
               disabled={busy}
-            />
-            <p className="mt-1 text-xs text-muted-foreground">
-              {text.trim().length}/1000 · 最多 9 张图
-              {keepImages.length > 0
-                ? ` · 保留原图 ${keepImages.length} 张`
-                : ""}
-            </p>
+              onClick={onClose}
+              className="rounded-full p-1.5 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground disabled:opacity-50"
+              aria-label="关闭"
+            >
+              <X className="h-4 w-4" />
+            </button>
           </div>
-          <div className="mt-3 flex flex-wrap gap-3 text-xs text-muted-foreground">
-            <label className="inline-flex items-center gap-1">
-              <input
-                type="checkbox"
-                checked={privatePub}
-                onChange={(event) => setPrivatePub(event.target.checked)}
+
+          <div className="scrollbar-overlay min-h-0 flex-1 overflow-y-auto px-5 py-4">
+            <div className="relative">
+              <textarea
+                ref={textareaRef}
+                value={text}
+                onChange={(event) => {
+                  const value = event.target.value.slice(0, 1000);
+                  setText(value);
+                  detectInlineMention(value, event.target.selectionStart);
+                }}
+                onKeyDown={(event) => {
+                  if (!inlineMention || inlineHits.length === 0) return;
+                  if (event.key === "ArrowDown") {
+                    event.preventDefault();
+                    setInlineIndex((prev) => (prev + 1) % inlineHits.length);
+                  } else if (event.key === "ArrowUp") {
+                    event.preventDefault();
+                    setInlineIndex(
+                      (prev) =>
+                        (prev - 1 + inlineHits.length) % inlineHits.length,
+                    );
+                  } else if (event.key === "Enter" || event.key === "Tab") {
+                    event.preventDefault();
+                    const hit = inlineHits[inlineIndex];
+                    if (hit) pickInlineMention(hit);
+                  } else if (event.key === "Escape") {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    setInlineMention(null);
+                  }
+                }}
+                onBlur={() =>
+                  window.setTimeout(() => setInlineMention(null), 150)
+                }
+                rows={6}
+                placeholder="分享新鲜事，输入 @ 可以提到别人，#话题# 按你选中的话题发出"
+                className="min-h-[148px] w-full resize-none rounded-2xl border border-border/80 bg-background/70 px-3.5 py-3 text-sm leading-6 outline-none placeholder:text-muted-foreground/80 focus:border-primary/60"
               />
-              仅自己可见
-            </label>
-            <label className="inline-flex items-center gap-1">
-              <input
-                type="checkbox"
-                checked={closeComment}
-                onChange={(event) => setCloseComment(event.target.checked)}
-              />
-              关闭评论
-            </label>
-            <label className="inline-flex items-center gap-1">
-              定时
-              <input
-                type="datetime-local"
-                value={timer}
-                onChange={(event) => setTimer(event.target.value)}
-                className="rounded border border-border bg-background px-1 py-0.5"
-              />
-            </label>
-          </div>
-          <button
-            type="button"
-            className="mt-3 text-xs text-primary"
-            onClick={() => setMore((value) => !value)}
-          >
-            {more ? "收起 @ / 话题 / 投票" : "@ 人、话题、投票、抽奖、预约"}
-          </button>
-          {more && (
-            <div className="mt-3 space-y-3 text-sm">
-              <div>
-                <div className="flex gap-2">
-                  <input
-                    value={mentionQuery}
-                    onChange={(event) => setMentionQuery(event.target.value)}
-                    placeholder="搜索要 @ 的人"
-                    className="h-8 min-w-0 flex-1 rounded-lg border border-border bg-background px-2 text-sm"
-                  />
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => void searchMention()}
-                  >
-                    搜索
-                  </Button>
-                </div>
-                <div className="mt-1 flex flex-wrap gap-1">
-                  {mentionHits.map((user) => (
-                    <button
-                      key={user.mid}
-                      type="button"
-                      className="rounded-full bg-secondary px-2 py-0.5 text-xs"
-                      onClick={() => {
-                        addMention(user);
-                        setText((prev) => `${prev}@${user.name} `);
-                      }}
-                    >
-                      @{user.name}
-                    </button>
+              {inlineMention && inlineHits.length > 0 && (
+                <ul
+                  data-glass-popover=""
+                  role="listbox"
+                  className="absolute left-2 right-2 top-full z-10 mt-1 max-h-60 overflow-y-auto rounded-xl bg-card py-1 shadow-2xl ring-1 ring-border"
+                >
+                  {inlineHits.map((user, index) => (
+                    <li key={user.mid}>
+                      <button
+                        type="button"
+                        className={cn(
+                          "flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm",
+                          index === inlineIndex
+                            ? "bg-primary/15"
+                            : "hover:bg-secondary",
+                        )}
+                        onMouseEnter={() => setInlineIndex(index)}
+                        onMouseDown={(event) => {
+                          event.preventDefault();
+                          pickInlineMention(user);
+                        }}
+                      >
+                        {user.face ? (
+                          <img
+                            src={user.face}
+                            alt=""
+                            referrerPolicy="no-referrer"
+                            className="h-6 w-6 shrink-0 rounded-full object-cover"
+                          />
+                        ) : (
+                          <span className="h-6 w-6 shrink-0 rounded-full bg-secondary" />
+                        )}
+                        <span className="min-w-0 flex-1 truncate">
+                          {user.name}
+                        </span>
+                        {user.followed && (
+                          <span className="shrink-0 text-[10px] text-primary">
+                            已关注
+                          </span>
+                        )}
+                      </button>
+                    </li>
                   ))}
-                </div>
-              </div>
-              <div>
-                <div className="flex gap-2">
-                  <input
-                    value={topicQuery}
-                    onChange={(event) => setTopicQuery(event.target.value)}
-                    placeholder="搜索话题"
-                    className="h-8 min-w-0 flex-1 rounded-lg border border-border bg-background px-2 text-sm"
-                  />
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => void searchTopic()}
-                  >
-                    搜索
-                  </Button>
-                </div>
-                <div className="mt-1 flex flex-wrap gap-1">
-                  {topicHits.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      className="rounded-full bg-secondary px-2 py-0.5 text-xs"
-                      onClick={() => {
-                        setTopic(item);
-                        setText((prev) =>
-                          prev.includes(`#${item.name}#`)
-                            ? prev
-                            : `${prev}#${item.name}# `,
-                        );
-                      }}
-                    >
-                      #{item.name}
-                    </button>
-                  ))}
-                </div>
-                {topic && (
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    已选话题 #{topic.name}
-                  </p>
-                )}
-              </div>
-              {!editing && (
-                <>
-                  <input
-                    value={voteTitle}
-                    onChange={(event) => setVoteTitle(event.target.value)}
-                    placeholder="投票标题，下面一行一个选项"
-                    className="h-8 w-full rounded-lg border border-border bg-background px-2 text-sm"
-                  />
-                  <textarea
-                    value={voteOptions}
-                    onChange={(event) => setVoteOptions(event.target.value)}
-                    rows={3}
-                    placeholder={"选项一\n选项二"}
-                    className="w-full rounded-lg border border-border bg-background px-2 py-1 text-sm"
-                  />
-                  <input
-                    value={lotteryPrize}
-                    onChange={(event) => setLotteryPrize(event.target.value)}
-                    placeholder="抽奖奖品，留空则不抽奖"
-                    className="h-8 w-full rounded-lg border border-border bg-background px-2 text-sm"
-                  />
-                  <label className="flex items-center gap-1 text-xs text-muted-foreground">
-                    <input
-                      type="checkbox"
-                      checked={lotteryFollow}
-                      onChange={(event) =>
-                        setLotteryFollow(event.target.checked)
-                      }
-                    />
-                    抽奖需要关注
-                  </label>
-                  <input
-                    value={reserveTitle}
-                    onChange={(event) => setReserveTitle(event.target.value)}
-                    placeholder="直播预约标题"
-                    className="h-8 w-full rounded-lg border border-border bg-background px-2 text-sm"
-                  />
-                  <input
-                    type="datetime-local"
-                    value={reserveTime}
-                    onChange={(event) => setReserveTime(event.target.value)}
-                    className="h-8 rounded-lg border border-border bg-background px-2 text-sm"
-                  />
-                </>
+                </ul>
               )}
             </div>
-          )}
-          {error && <p className="mt-2 text-sm text-red-400">{error}</p>}
-          <div className="mt-4 flex justify-end gap-2">
-            <Button variant="outline" disabled={busy} onClick={onClose}>
+            <div className="mt-3 flex items-center justify-between gap-3">
+              <CommentImagePicker
+                files={files}
+                onChange={setFiles}
+                max={9}
+                disabled={busy}
+              />
+              <p
+                className={cn(
+                  "shrink-0 text-xs tabular-nums",
+                  text.trim().length >= 1000
+                    ? "text-red-400"
+                    : "text-muted-foreground",
+                )}
+              >
+                {text.trim().length}/1000
+                {keepImages.length > 0 ? ` · 原图 ${keepImages.length}` : ""}
+              </p>
+            </div>
+
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setPrivatePub((value) => !value)}
+                className={cn(
+                  "rounded-full border px-3 py-1 text-xs transition-colors",
+                  privatePub
+                    ? "border-primary/40 bg-primary/15 text-primary"
+                    : "border-border text-muted-foreground hover:text-foreground",
+                )}
+              >
+                仅自己可见
+              </button>
+              <button
+                type="button"
+                onClick={() => setCloseComment((value) => !value)}
+                className={cn(
+                  "rounded-full border px-3 py-1 text-xs transition-colors",
+                  closeComment
+                    ? "border-primary/40 bg-primary/15 text-primary"
+                    : "border-border text-muted-foreground hover:text-foreground",
+                )}
+              >
+                关闭评论
+              </button>
+              <label className="inline-flex items-center gap-1.5 rounded-full border border-border px-2.5 py-1 text-xs text-muted-foreground">
+                <CalendarClock className="h-3.5 w-3.5" />
+                定时
+                <input
+                  type="datetime-local"
+                  value={timer}
+                  onChange={(event) => setTimer(event.target.value)}
+                  className="bg-transparent text-xs text-foreground outline-none"
+                />
+              </label>
+            </div>
+
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              {(
+                [
+                  { icon: AtSign, label: "@ 人" },
+                  { icon: Hash, label: "话题" },
+                  { icon: Vote, label: "投票" },
+                  { icon: Gift, label: "抽奖" },
+                  { icon: Radio, label: "预约" },
+                ] as const
+              ).map((item) => (
+                <button
+                  key={item.label}
+                  type="button"
+                  onClick={() => setMore(true)}
+                  className={cn(
+                    "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs transition-colors",
+                    more
+                      ? "bg-primary/15 text-primary"
+                      : "bg-secondary/80 text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  <item.icon className="h-3.5 w-3.5" />
+                  {item.label}
+                </button>
+              ))}
+              {more && (
+                <button
+                  type="button"
+                  className="px-2 py-1 text-xs text-muted-foreground hover:text-foreground"
+                  onClick={() => setMore(false)}
+                >
+                  收起
+                </button>
+              )}
+            </div>
+            {more && (
+              <div className="mt-3 space-y-3 rounded-2xl border border-border/70 bg-secondary/30 p-3 text-sm">
+                <div>
+                  <div className="flex gap-2">
+                    <input
+                      value={mentionQuery}
+                      onChange={(event) => setMentionQuery(event.target.value)}
+                      placeholder="搜索要 @ 的人"
+                      className="h-9 min-w-0 flex-1 rounded-xl border border-border bg-background/70 px-3 text-sm outline-none focus:border-primary/60"
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => void searchMention()}
+                    >
+                      搜索
+                    </Button>
+                  </div>
+                  <div className="mt-1 flex flex-wrap gap-1">
+                    {mentionHits.map((user) => (
+                      <button
+                        key={user.mid}
+                        type="button"
+                        className="rounded-full bg-secondary px-2 py-0.5 text-xs"
+                        onClick={() => {
+                          addMention(user);
+                          setText((prev) => `${prev}@${user.name} `);
+                        }}
+                      >
+                        @{user.name}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <div className="flex gap-2">
+                    <input
+                      value={topicQuery}
+                      onChange={(event) => setTopicQuery(event.target.value)}
+                      placeholder="搜索话题"
+                      className="h-9 min-w-0 flex-1 rounded-xl border border-border bg-background/70 px-3 text-sm outline-none focus:border-primary/60"
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => void searchTopic()}
+                    >
+                      搜索
+                    </Button>
+                  </div>
+                  <div className="mt-1 flex flex-wrap gap-1">
+                    {topicHits.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        className="rounded-full bg-secondary px-2 py-0.5 text-xs"
+                        onClick={() => {
+                          setTopic(item);
+                          setText((prev) =>
+                            prev.includes(`#${item.name}#`)
+                              ? prev
+                              : `${prev}#${item.name}# `,
+                          );
+                        }}
+                      >
+                        #{item.name}
+                      </button>
+                    ))}
+                  </div>
+                  {topic && (
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      已选话题 #{topic.name}
+                    </p>
+                  )}
+                </div>
+                {!editing && (
+                  <>
+                    <input
+                      value={voteTitle}
+                      onChange={(event) => setVoteTitle(event.target.value)}
+                      placeholder="投票标题，下面一行一个选项"
+                      className="h-9 w-full rounded-xl border border-border bg-background/70 px-3 text-sm outline-none focus:border-primary/60"
+                    />
+                    <textarea
+                      value={voteOptions}
+                      onChange={(event) => setVoteOptions(event.target.value)}
+                      rows={3}
+                      placeholder={"选项一\n选项二"}
+                      className="w-full rounded-xl border border-border bg-background/70 px-3 py-2 text-sm outline-none focus:border-primary/60"
+                    />
+                    <input
+                      value={lotteryPrize}
+                      onChange={(event) => setLotteryPrize(event.target.value)}
+                      placeholder="抽奖奖品，留空则不抽奖"
+                      className="h-9 w-full rounded-xl border border-border bg-background/70 px-3 text-sm outline-none focus:border-primary/60"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setLotteryFollow((value) => !value)}
+                      className={cn(
+                        "rounded-full border px-3 py-1 text-xs transition-colors",
+                        lotteryFollow
+                          ? "border-primary/40 bg-primary/15 text-primary"
+                          : "border-border text-muted-foreground",
+                      )}
+                    >
+                      抽奖需要关注
+                    </button>
+                    <input
+                      value={reserveTitle}
+                      onChange={(event) => setReserveTitle(event.target.value)}
+                      placeholder="直播预约标题"
+                      className="h-9 w-full rounded-xl border border-border bg-background/70 px-3 text-sm outline-none focus:border-primary/60"
+                    />
+                    <input
+                      type="datetime-local"
+                      value={reserveTime}
+                      onChange={(event) => setReserveTime(event.target.value)}
+                      className="h-9 rounded-xl border border-border bg-background/70 px-3 text-sm outline-none focus:border-primary/60"
+                    />
+                  </>
+                )}
+              </div>
+            )}
+            {error && (
+              <p className="mt-3 rounded-xl bg-red-500/10 px-3 py-2 text-sm text-red-400">
+                {error}
+              </p>
+            )}
+          </div>
+
+          <div className="flex justify-end gap-2 border-t border-border/70 px-5 py-3.5">
+            <Button
+              variant="outline"
+              className="rounded-full px-4"
+              disabled={busy}
+              onClick={onClose}
+            >
               取消
             </Button>
             <Button
+              className="rounded-full px-5"
               disabled={
                 busy ||
                 (!text.trim() && files.length === 0 && keepImages.length === 0)
