@@ -238,12 +238,16 @@ export function PublishDynamicDialog({
           "fixed inset-0 flex items-center justify-center bg-black/55 p-4",
           APP_OVERLAY_ZCLASS,
         )}
+        data-glass-scrim
         onClick={() => {
           if (!busy) onClose();
         }}
       >
         <div
-          className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-card p-5 shadow-2xl ring-1 ring-border"
+          role="dialog"
+          aria-modal="true"
+          data-glass-panel
+          className="bili-glass max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-border bg-card p-5 shadow-2xl"
           onClick={(event) => event.stopPropagation()}
         >
           <h2 className="text-base font-semibold">

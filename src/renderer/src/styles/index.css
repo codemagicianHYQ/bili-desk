@@ -1922,6 +1922,22 @@ html[data-theme-preset="glass"].dark
     0 20px 52px rgb(0 0 0 / 0.45) !important;
 }
 
+/*
+ * 挂到 body 的遮罩里，直接承载内容的卡片面板也要压实。
+ * 有的弹窗漏标 data-glass-panel，液态主题会把 bg-card 打成半透明，底下的字就透上来。
+ */
+html[data-theme-preset="glass"] body > :not(#root) > [class~="bg-card"],
+html[data-theme-preset="glass"] body > :not(#root) > [class*="bg-card/"] {
+  background: var(--glass-popover-fill) !important;
+  backdrop-filter: blur(var(--glass-popover-blur)) saturate(1.2) !important;
+  -webkit-backdrop-filter: blur(var(--glass-popover-blur)) saturate(1.2) !important;
+}
+
+html[data-theme-preset="glass"].dark body > :not(#root) > [class~="bg-card"],
+html[data-theme-preset="glass"].dark body > :not(#root) > [class*="bg-card/"] {
+  background: var(--glass-popover-fill-dark) !important;
+}
+
 html[data-theme-preset="glass"] [data-glass-popover] [class*="bg-card"],
 html[data-theme-preset="glass"] [data-user-hover] [class*="bg-card"],
 html[data-theme-preset="glass"] [data-glass-panel] [class*="bg-card"] {

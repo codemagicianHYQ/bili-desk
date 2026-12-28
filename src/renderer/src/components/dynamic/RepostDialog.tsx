@@ -1,6 +1,9 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { OverlayPortal, APP_OVERLAY_ZCLASS } from "@/components/ui/overlay-portal";
+import {
+  OverlayPortal,
+  APP_OVERLAY_ZCLASS,
+} from "@/components/ui/overlay-portal";
 import { extractIpcErrorMessage } from "@/lib/ipc-error";
 import { cn } from "@/lib/utils";
 
@@ -46,12 +49,16 @@ export function RepostDialog({
           "fixed inset-0 flex items-center justify-center bg-black/55 p-4",
           APP_OVERLAY_ZCLASS,
         )}
+        data-glass-scrim
         onClick={() => {
           if (!busy) onClose();
         }}
       >
         <div
-          className="w-full max-w-lg rounded-2xl bg-card p-5 shadow-2xl ring-1 ring-border"
+          role="dialog"
+          aria-modal="true"
+          data-glass-panel
+          className="bili-glass w-full max-w-lg rounded-2xl border border-border bg-card p-5 shadow-2xl"
           onClick={(event) => event.stopPropagation()}
         >
           <h2 className="text-base font-semibold">转发动态</h2>
