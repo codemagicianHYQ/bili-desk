@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { formatDisplayedError } from "@/lib/ipc-error";
 import { Link } from "react-router-dom";
-import type { LiveChatMessage } from "@shared/types";
+import type { LiveChatMessage, LiveSuperChat } from "@shared/types";
+import { LiveSuperChatList } from "@/components/live/LiveSuperChatList";
 import { mergeLiveEmoteMaps } from "@shared/utils/live-danmu-emotes";
 import { Button } from "@/components/ui/button";
 import { BiliImage } from "@/components/ui/bili-image";
@@ -36,6 +37,7 @@ export function LiveChatPanel({
   onStatsRef.current = onStats;
   const seenRef = useRef(new Set<string>());
   const [messages, setMessages] = useState<LiveChatMessage[]>([]);
+  const [superChats, setSuperChats] = useState<LiveSuperChat[]>([]);
   const [roomEmotes, setRoomEmotes] = useState<Record<string, string>>({});
   const [status, setStatus] = useState<"connecting" | "live" | "closed">(
     "connecting",
@@ -62,6 +64,7 @@ export function LiveChatPanel({
   }, []);
 
   useEffect(() => {
+    setSuperChats([]);
     if (!roomId || !active) {
       setMessages([]);
       seenRef.current.clear();
@@ -101,6 +104,30 @@ export function LiveChatPanel({
       void pullHistory();
     }, 2500);
 
+    const deletedSuperChats = new Set<string>();
+    const addSuperChats = (incoming: LiveSuperChat[]) => {
+      if (disposed || incoming.length === 0) return;
+      setSuperChats((prev) => {
+        const now = Date.now();
+        const byId = new Map<string, LiveSuperChat>();
+        for (const item of [...prev, ...incoming]) {
+          if (item.expiresAt > now && !deletedSuperChats.has(item.id)) {
+            byId.set(item.id, item);
+          }
+        }
+        return [...byId.values()];
+      });
+    };
+    const pullSuperChats = () => {
+      window.biliDesk.bili
+        .getLiveSuperChats(roomId)
+        .then(addSuperChats)
+        .catch(() => undefined);
+    };
+    pullSuperChats();
+    // 兜底：实时连接断开时也能看到新的醒目留言
+    const superChatTimer = window.setInterval(pullSuperChats, 30_000);
+
     void (async () => {
       try {
         const info = await window.biliDesk.bili.getLiveDanmuInfo(roomId);
@@ -109,6 +136,13 @@ export function LiveChatPanel({
         stopSocket = connectLiveDanmu({
           roomId,
           info,
+          onSuperChat: (item) => addSuperChats([item]),
+          onSuperChatDelete: (ids) => {
+            for (const id of ids) deletedSuperChats.add(id);
+            setSuperChats((prev) =>
+              prev.filter((item) => !deletedSuperChats.has(item.id)),
+            );
+          },
           onMessage: (item) => mergeMessages([item]),
           onStats: (stats) => onStatsRef.current?.(stats),
           onStatus: (next) => {
@@ -136,6 +170,7 @@ export function LiveChatPanel({
     return () => {
       disposed = true;
       stopSocket?.();
+      window.clearInterval(superChatTimer);
       if (pollTimer != null) window.clearInterval(pollTimer);
       if (waitTimer != null) window.clearTimeout(waitTimer);
     };
@@ -199,6 +234,8 @@ export function LiveChatPanel({
               : "轮询"}
         </span>
       </header>
+
+      <LiveSuperChatList items={superChats} />
 
       <div
         ref={listRef}

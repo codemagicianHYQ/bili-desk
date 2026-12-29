@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer } from "electron";
 import { IPC } from "@shared/ipc-channels";
 import type {
   AiConfig,
+  BangumiIndexQuery,
   SearchArticleOrder,
   SearchOrder,
   SearchUserOrder,
@@ -233,6 +234,17 @@ const api = {
       page == null
         ? ipcRenderer.invoke(IPC.BILI_LIVE_RECOMMEND)
         : ipcRenderer.invoke(IPC.BILI_LIVE_RECOMMEND, page),
+    getLiveAreas: () => ipcRenderer.invoke(IPC.BILI_LIVE_AREAS),
+    getLiveAreaRooms: (parentAreaId: number, areaId: number, page: number) =>
+      ipcRenderer.invoke(IPC.BILI_LIVE_AREA_ROOMS, parentAreaId, areaId, page),
+    getLiveSuperChats: (roomId: number) =>
+      ipcRenderer.invoke(IPC.BILI_LIVE_SUPER_CHATS, roomId),
+    getBangumiTimeline: (type: 1 | 4) =>
+      ipcRenderer.invoke(IPC.BILI_BANGUMI_TIMELINE, type),
+    getBangumiIndexCondition: (seasonType: number) =>
+      ipcRenderer.invoke(IPC.BILI_BANGUMI_INDEX_CONDITION, seasonType),
+    getBangumiIndex: (query: BangumiIndexQuery) =>
+      ipcRenderer.invoke(IPC.BILI_BANGUMI_INDEX, query),
     getFollowingLives: () => ipcRenderer.invoke(IPC.BILI_LIVE_FOLLOWING),
     getLiveRoom: (roomId: number) =>
       ipcRenderer.invoke(IPC.BILI_LIVE_ROOM, roomId),
@@ -337,6 +349,8 @@ const api = {
       ipcRenderer.invoke(IPC.BILI_VIDEO_NOTES, aid),
     addArchiveNote: (aid: number, title: string, text: string) =>
       ipcRenderer.invoke(IPC.BILI_VIDEO_NOTE_ADD, aid, title, text),
+    deleteArchiveNote: (aid: number, noteId: string) =>
+      ipcRenderer.invoke(IPC.BILI_VIDEO_NOTE_DELETE, aid, noteId),
     downloadVideo: (bvid: string, cid: number, qn?: number) =>
       ipcRenderer.invoke(IPC.BILI_VIDEO_DOWNLOAD, bvid, cid, qn),
     getSeason: (kind: "bangumi" | "cheese", id: number, by?: "season" | "ep") =>
@@ -655,8 +669,22 @@ const api = {
       ipcRenderer.invoke(IPC.BILI_SPACE_DYNAMICS, mid, offset ?? ""),
     getSpaceOpus: (mid: number, offset?: string) =>
       ipcRenderer.invoke(IPC.BILI_SPACE_OPUS, mid, offset ?? ""),
-    getFollowDynamics: (offset?: string, type?: DynamicFeedType) =>
-      ipcRenderer.invoke(IPC.BILI_FOLLOW_DYNAMICS, offset ?? "", type ?? "all"),
+    getSpaceShowcase: (mid: number) =>
+      ipcRenderer.invoke(IPC.BILI_SPACE_SHOWCASE, mid),
+    getFollowDynamics: (
+      offset?: string,
+      type?: DynamicFeedType,
+      hostMid?: number,
+    ) =>
+      ipcRenderer.invoke(
+        IPC.BILI_FOLLOW_DYNAMICS,
+        offset ?? "",
+        type ?? "all",
+        hostMid ?? 0,
+      ),
+    getDynamicsUpList: () => ipcRenderer.invoke(IPC.BILI_DYNAMICS_UP_LIST),
+    getDynamicsUpdateNum: (baseline?: string) =>
+      ipcRenderer.invoke(IPC.BILI_DYNAMICS_UPDATE_NUM, baseline ?? ""),
     getDynamicDetail: (id: string) =>
       ipcRenderer.invoke(IPC.BILI_DYNAMIC_DETAIL, id),
     doDynamicVote: (voteId: string, optionIdxs: number[]) =>

@@ -1,4 +1,8 @@
 import { createWriteStream } from "fs";
+import {
+  parseLiveSuperChat,
+  safeHexColor,
+} from "@shared/utils/live-super-chat";
 import { pipeline } from "stream/promises";
 import axios, {
   AxiosHeaders,
@@ -114,6 +118,16 @@ import type {
   ChannelVideoPage,
   AudioSong,
   ArchiveNote,
+  ArchiveNoteSegment,
+  BangumiIndexCondition,
+  BangumiIndexPage,
+  BangumiIndexQuery,
+  BangumiTimelineDay,
+  DynamicUpItem,
+  LiveArea,
+  LiveSuperChat,
+  SpaceShowcase,
+  SpaceShowcaseVideo,
   WalletBalance,
   CreatedDynamic,
   ReplyEmotePanel,
@@ -1397,6 +1411,231 @@ class BiliApiService {
     }
 
     throw new Error(lastError);
+  }
+
+  async getLiveAreas(): Promise<LiveArea[]> {
+    const res = await this.liveClient.get("/room/v1/Area/getList", {
+      validateStatus: () => true,
+    });
+    if (res.data?.code !== 0) {
+      throw new Error(formatBiliApiError(res.data, "获取直播分区失败"));
+    }
+    return this.asRecordArray(res.data?.data)
+      .map((area) => ({
+        id: Number(area.id) || 0,
+        name: String(area.name ?? ""),
+        children: this.asRecordArray(area.list)
+          .map((child) => ({
+            id: Number(child.id) || 0,
+            name: String(child.name ?? ""),
+          }))
+          .filter((child) => child.id > 0 && child.name),
+      }))
+      .filter((area) => area.id > 0 && area.name);
+  }
+
+  async getLiveAreaRooms(
+    parentAreaId: number,
+    areaId: number,
+    page: number,
+  ): Promise<LiveRecommendPage> {
+    await this.ensureBuvid3();
+    const pageSize = 30;
+    // second/getList 常被风控（-352），这里用 v3 分区列表
+    const res = await this.liveClient.get("/room/v3/area/getRoomList", {
+      params: {
+        platform: "web",
+        parent_area_id: parentAreaId,
+        cate_id: 0,
+        area_id: areaId,
+        sort_type: "online",
+        page,
+        page_size: pageSize,
+      },
+      validateStatus: () => true,
+    });
+    if (res.data?.code !== 0) {
+      throw new Error(formatBiliApiError(res.data, "获取分区直播失败"));
+    }
+    const data = (res.data?.data ?? {}) as Record<string, unknown>;
+    const list = this.asRecordArray(data.list).map((item) => ({
+      ...item,
+      cover: item.cover || item.user_cover || item.system_cover,
+    }));
+    const rooms = this.normalizeLiveRoomItems(list);
+    const total = Number(data.count) || 0;
+    return {
+      rooms,
+      page,
+      hasMore: rooms.length > 0 && page * pageSize < total,
+    };
+  }
+
+  async getLiveSuperChats(roomId: number): Promise<LiveSuperChat[]> {
+    const res = await this.liveClient.get("/av/v1/SuperChat/getMessageList", {
+      params: { room_id: roomId },
+      validateStatus: () => true,
+    });
+    if (res.data?.code !== 0) {
+      throw new Error(formatBiliApiError(res.data, "获取醒目留言失败"));
+    }
+    return this.asRecordArray(res.data?.data?.list)
+      .map((item) => parseLiveSuperChat(item))
+      .filter((item): item is LiveSuperChat => item != null);
+  }
+
+  private bangumiPoster(url: unknown): string {
+    const base = this.normalizeBfsUrl(String(url ?? ""));
+    if (!base || base.includes("@")) return base;
+    return `${base}@360w_480h_1c.webp`;
+  }
+
+  async getBangumiTimeline(type: 1 | 4): Promise<BangumiTimelineDay[]> {
+    const res = await this.client.get("/pgc/web/timeline", {
+      params: { types: type === 4 ? 4 : 1, before: 6, after: 6 },
+      validateStatus: () => true,
+    });
+    if (res.data?.code !== 0) {
+      throw new Error(formatBiliApiError(res.data, "获取番剧时间表失败"));
+    }
+    return this.asRecordArray(res.data?.result).map((day) => ({
+      date: String(day.date ?? ""),
+      dateTs: Number(day.date_ts) || 0,
+      dayOfWeek: Number(day.day_of_week) || 0,
+      isToday: Number(day.is_today) === 1,
+      episodes: this.asRecordArray(day.episodes)
+        .map((ep) => ({
+          seasonId: Number(ep.season_id) || 0,
+          episodeId: Number(ep.episode_id) || 0,
+          title: String(ep.title ?? ""),
+          cover: this.bangumiPoster(ep.cover || ep.square_cover),
+          pubIndex: String(ep.pub_index || ep.delay_index || ""),
+          pubTime: String(ep.pub_time ?? ""),
+          published: Number(ep.published) === 1,
+          followed: Number(ep.follow) === 1,
+          delayed: Number(ep.delay) === 1,
+          delayReason: String(ep.delay_reason ?? ""),
+        }))
+        .filter((ep) => ep.seasonId > 0),
+    }));
+  }
+
+  async getBangumiIndexCondition(
+    seasonType: number,
+  ): Promise<BangumiIndexCondition> {
+    const res = await this.client.get("/pgc/season/index/condition", {
+      params: { season_type: seasonType, type: 1 },
+      validateStatus: () => true,
+    });
+    if (res.data?.code !== 0) {
+      throw new Error(formatBiliApiError(res.data, "获取筛选条件失败"));
+    }
+    const data = (res.data?.data ?? {}) as Record<string, unknown>;
+    return {
+      orders: this.asRecordArray(data.order).map((item) => ({
+        field: String(item.field ?? ""),
+        name: String(item.name ?? ""),
+        canAscend: String(item.sort ?? "")
+          .split(",")
+          .includes("1"),
+      })),
+      filters: this.asRecordArray(data.filter)
+        .map((item) => ({
+          field: String(item.field ?? ""),
+          name: String(item.name ?? ""),
+          values: this.asRecordArray(item.values).map((value) => ({
+            keyword: String(value.keyword ?? ""),
+            name: String(value.name ?? ""),
+          })),
+        }))
+        .filter((item) => item.field && item.values.length > 0),
+    };
+  }
+
+  async getBangumiIndex(query: BangumiIndexQuery): Promise<BangumiIndexPage> {
+    const filters: Record<string, string> = {};
+    for (const [field, value] of Object.entries(query.filters ?? {})) {
+      if (/^[a-z_]+$/.test(field) && value && value !== "-1") {
+        filters[field] = String(value);
+      }
+    }
+    const res = await this.client.get("/pgc/season/index/result", {
+      params: {
+        ...filters,
+        type: 1,
+        season_type: query.seasonType,
+        st: query.seasonType,
+        order: query.order,
+        sort: query.ascend ? 1 : 0,
+        page: query.page,
+        pagesize: query.pageSize,
+      },
+      validateStatus: () => true,
+    });
+    if (res.data?.code !== 0) {
+      throw new Error(formatBiliApiError(res.data, "获取番剧索引失败"));
+    }
+    const data = (res.data?.data ?? {}) as Record<string, unknown>;
+    return {
+      total: Number(data.total) || 0,
+      hasMore: Number(data.has_next) === 1,
+      items: this.asRecordArray(data.list)
+        .map((item) => {
+          const badge = (item.badge_info ?? {}) as Record<string, unknown>;
+          return {
+            seasonId: Number(item.season_id) || 0,
+            title: String(item.title ?? ""),
+            subTitle: String(item.subTitle ?? ""),
+            cover: this.bangumiPoster(item.cover),
+            badge: String(item.badge || badge.text || ""),
+            badgeColor: safeHexColor(badge.bg_color),
+            indexShow: String(item.index_show ?? ""),
+            orderText: String(item.order ?? ""),
+            score: String(item.score ?? ""),
+          };
+        })
+        .filter((item) => item.seasonId > 0),
+    };
+  }
+
+  /** UP 主页的置顶、代表作与最近点赞；未设置或不公开时为空 */
+  async getSpaceShowcase(mid: number): Promise<SpaceShowcase> {
+    const fetchData = async (path: string): Promise<unknown> => {
+      try {
+        const res = await this.client.get(path, {
+          params: { vmid: mid },
+          headers: { Referer: `https://space.bilibili.com/${mid}` },
+          validateStatus: () => true,
+        });
+        return res.data?.code === 0 ? res.data?.data : null;
+      } catch {
+        return null;
+      }
+    };
+    const [top, masterpieces, likes] = await Promise.all([
+      fetchData("/x/space/top/arc"),
+      fetchData("/x/space/masterpiece"),
+      fetchData("/x/space/like/video"),
+    ]);
+    const toVideo = (item: Record<string, unknown>): VideoItem => ({
+      ...this.normalizeVideo(item),
+      aid: Number(item.aid) || 0,
+    });
+    const toShowcase = (items: unknown): SpaceShowcaseVideo[] =>
+      this.asRecordArray(items)
+        .filter((item) => item.bvid)
+        .map((item) => ({
+          video: toVideo(item),
+          reason: decodeXmlEntities(String(item.reason ?? "")).trim(),
+        }));
+    const likeList = (likes as Record<string, unknown> | null)?.list;
+    return {
+      top: toShowcase(top ? [top] : [])[0] ?? null,
+      masterpieces: toShowcase(masterpieces),
+      likes: this.asRecordArray(likeList)
+        .filter((item) => item.bvid)
+        .map(toVideo),
+    };
   }
 
   async getFollowingLives(): Promise<FollowingLivePage> {
@@ -4003,27 +4242,93 @@ class BiliApiService {
     return values.map((item) => (max <= 1 ? item : item / max));
   }
 
+  private parseNoteSegments(content: unknown): ArchiveNoteSegment[] {
+    const segments: ArchiveNoteSegment[] = [];
+    for (const op of this.asRecordArray(content)) {
+      const attrs = (op.attributes ?? {}) as Record<string, unknown>;
+      if (typeof op.insert === "string") {
+        if (!op.insert) continue;
+        segments.push({
+          kind: "text",
+          text: op.insert,
+          bold: Boolean(attrs.bold),
+          strike: Boolean(attrs.strike),
+          underline: Boolean(attrs.underline),
+          color: safeHexColor(attrs.color) || undefined,
+          background: safeHexColor(attrs.background) || undefined,
+        });
+        continue;
+      }
+      const insert = (op.insert ?? {}) as Record<string, unknown>;
+      const tag = insert.tag as Record<string, unknown> | undefined;
+      const image = insert.imageUpload as Record<string, unknown> | undefined;
+      if (tag) {
+        segments.push({
+          kind: "tag",
+          cid: Number(tag.cid) || 0,
+          index: Number(tag.index) || 0,
+          seconds: Math.max(0, Number(tag.seconds) || 0),
+        });
+      } else if (image?.url) {
+        const url = this.normalizeBfsUrl(String(image.url));
+        if (url) segments.push({ kind: "image", url });
+      }
+    }
+    return segments;
+  }
+
   async getArchiveNotes(aid: number): Promise<ArchiveNote[]> {
+    if (!isLoggedIn()) return [];
     const res = await this.client.get("/x/note/list/archive", {
-      params: { oid: aid, oid_type: 0, pn: 1, ps: 20 },
+      params: { oid: aid, oid_type: 0 },
       validateStatus: () => true,
     });
     if (res.data?.code !== 0) return [];
-    const data = res.data?.data as
-      | { list?: unknown[]; notes?: unknown[] }
-      | undefined;
-    const list = data?.list ?? data?.notes ?? [];
-    if (!Array.isArray(list)) return [];
-    return list
-      .map((entry) => {
-        const item = entry as Record<string, unknown>;
-        const id = Number(item.note_id ?? item.cvid ?? item.id) || 0;
-        const title = String(item.title ?? "").trim();
-        const summary = String(item.summary ?? item.desc ?? "").trim();
-        if (!id) return null;
-        return { id, title: title || "未命名笔记", summary };
-      })
-      .filter((item): item is ArchiveNote => item != null);
+    const rawIds = res.data?.data?.noteIds as unknown;
+    if (!Array.isArray(rawIds)) return [];
+    const ids = rawIds.map(String).filter((id) => /^\d+$/.test(id));
+    return Promise.all(
+      ids.map(async (id) => {
+        const info = await this.client.get("/x/note/info", {
+          params: { oid: aid, oid_type: 0, note_id: id },
+          validateStatus: () => true,
+        });
+        if (info.data?.code !== 0) {
+          throw new Error(formatBiliApiError(info.data, "读取笔记失败"));
+        }
+        const data = (info.data?.data ?? {}) as Record<string, unknown>;
+        return {
+          id,
+          title: String(data.title ?? "").trim() || "未命名笔记",
+          summary: String(data.summary ?? "").trim(),
+          segments: this.parseNoteSegments(data.content),
+        };
+      }),
+    );
+  }
+
+  async deleteArchiveNote(aid: number, noteId: string): Promise<void> {
+    const csrf = getCsrf();
+    if (!csrf) throw new Error("请先登录后再删除笔记");
+    if (!/^\d+$/.test(String(noteId))) throw new Error("笔记 ID 无效");
+    const body = new URLSearchParams({
+      csrf,
+      oid: String(aid),
+      note_id: String(noteId),
+    });
+    const res = await this.client.post("/x/note/del", body, {
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        Referer: "https://www.bilibili.com/",
+      },
+      validateStatus: () => true,
+    });
+    if (res.status === 412 || res.data?.code === -412) {
+      throw new Error("请求被 B 站安全策略拦截，请稍后重试");
+    }
+    if (res.data?.code !== 0) {
+      throw new Error(formatBiliApiError(res.data, "删除笔记失败"));
+    }
   }
 
   async addArchiveNote(
@@ -10770,6 +11075,7 @@ class BiliApiService {
   async getFollowDynamics(
     offset = "",
     type: "all" | "video" | "article" = "all",
+    hostMid = 0,
   ): Promise<SpaceDynamicPage> {
     if (!isLoggedIn()) {
       throw new Error("请先登录后查看关注动态");
@@ -10785,6 +11091,7 @@ class BiliApiService {
       features:
         "itemOpusStyle,listOnlyfans,opusBigCover,onlyfansVote,decorationCard,onlyfansAssetsV2,ugcDelete,onlyfansQaCard,htmlOpusStyle",
       ...(offset ? { offset } : {}),
+      ...(hostMid > 0 ? { host_mid: hostMid } : {}),
     });
 
     const res = await this.client.get("/x/polymer/web-dynamic/v1/feed/all", {
@@ -10814,6 +11121,50 @@ class BiliApiService {
       updateBaseline: (data?.update_baseline as string) ?? "",
       updateNum: Number(data?.update_num) || 0,
     };
+  }
+
+  async getDynamicsUpList(): Promise<DynamicUpItem[]> {
+    if (!isLoggedIn()) return [];
+    const res = await this.client.get("/x/polymer/web-dynamic/v1/portal", {
+      params: { up_list_more: 1, web_location: "333.1365" },
+      headers: { Referer: "https://t.bilibili.com/" },
+      validateStatus: () => true,
+    });
+    if (res.data?.code !== 0) {
+      throw new Error(formatBiliApiError(res.data, "获取常看 UP 失败"));
+    }
+    const upList = res.data?.data?.up_list as unknown;
+    const list = Array.isArray(upList)
+      ? upList
+      : (upList as Record<string, unknown> | null)?.items;
+    return this.asRecordArray(list)
+      .map((item) => ({
+        mid: Number(item.mid) || 0,
+        name: String(item.uname ?? ""),
+        face: this.normalizeBfsUrl(String(item.face ?? "")),
+        hasUpdate: Boolean(item.has_update),
+      }))
+      .filter((item) => item.mid > 0);
+  }
+
+  /** 不传 baseline 时按服务端记录的已读位置计算 */
+  async getDynamicsUpdateNum(baseline = ""): Promise<number> {
+    if (!isLoggedIn()) return 0;
+    const res = await this.client.get(
+      "/x/polymer/web-dynamic/v1/feed/all/update",
+      {
+        params: {
+          type: "all",
+          ...(baseline ? { update_baseline: baseline } : {}),
+        },
+        headers: { Referer: "https://t.bilibili.com/" },
+        validateStatus: () => true,
+      },
+    );
+    if (res.data?.code !== 0) {
+      throw new Error(formatBiliApiError(res.data, "获取动态更新数失败"));
+    }
+    return Math.max(0, Number(res.data?.data?.update_num) || 0);
   }
 
   async getDynamicDetail(id: string): Promise<SpaceDynamicItem> {

@@ -636,10 +636,122 @@ export interface AudioSong {
   url: string;
 }
 
+/** 笔记正文片段（由 Quill delta 解析） */
+export type ArchiveNoteSegment =
+  | {
+      kind: "text";
+      text: string;
+      bold?: boolean;
+      strike?: boolean;
+      underline?: boolean;
+      color?: string;
+      background?: string;
+    }
+  | { kind: "tag"; cid: number; index: number; seconds: number }
+  | { kind: "image"; url: string };
+
 export interface ArchiveNote {
-  id: number;
+  /** 可能超出安全整数范围，保持字符串 */
+  id: string;
   title: string;
   summary: string;
+  segments: ArchiveNoteSegment[];
+}
+
+export interface DynamicUpItem {
+  mid: number;
+  name: string;
+  face: string;
+  hasUpdate: boolean;
+}
+
+export interface SpaceShowcaseVideo {
+  video: VideoItem;
+  reason: string;
+}
+
+export interface SpaceShowcase {
+  top: SpaceShowcaseVideo | null;
+  masterpieces: SpaceShowcaseVideo[];
+  likes: VideoItem[];
+}
+
+export interface BangumiTimelineEpisode {
+  seasonId: number;
+  episodeId: number;
+  title: string;
+  cover: string;
+  pubIndex: string;
+  pubTime: string;
+  published: boolean;
+  followed: boolean;
+  delayed: boolean;
+  delayReason: string;
+}
+
+export interface BangumiTimelineDay {
+  date: string;
+  dateTs: number;
+  /** 1-7，周一到周日 */
+  dayOfWeek: number;
+  isToday: boolean;
+  episodes: BangumiTimelineEpisode[];
+}
+
+export interface BangumiIndexCondition {
+  orders: Array<{ field: string; name: string; canAscend: boolean }>;
+  filters: Array<{
+    field: string;
+    name: string;
+    values: Array<{ keyword: string; name: string }>;
+  }>;
+}
+
+export interface BangumiIndexQuery {
+  seasonType: number;
+  order: string;
+  ascend?: boolean;
+  filters: Record<string, string>;
+  page: number;
+  pageSize: number;
+}
+
+export interface BangumiIndexItem {
+  seasonId: number;
+  title: string;
+  subTitle: string;
+  cover: string;
+  badge: string;
+  badgeColor: string;
+  indexShow: string;
+  orderText: string;
+  score: string;
+}
+
+export interface BangumiIndexPage {
+  items: BangumiIndexItem[];
+  total: number;
+  hasMore: boolean;
+}
+
+export interface LiveArea {
+  id: number;
+  name: string;
+  children: Array<{ id: number; name: string }>;
+}
+
+export interface LiveSuperChat {
+  id: string;
+  uid: number;
+  uname: string;
+  face: string;
+  message: string;
+  price: number;
+  color: string;
+  bottomColor: string;
+  priceColor: string;
+  /** 毫秒时间戳 */
+  expiresAt: number;
 }
 
 export interface WalletBalance {
@@ -2217,6 +2329,18 @@ export interface BiliDeskApi {
     getMusicRankPeriods: () => Promise<MusicRankPeriod[]>;
     getMusicRankList: (listId: number) => Promise<MusicRankItem[]>;
     getLiveRecommend: (page?: number) => Promise<LiveRecommendPage>;
+    getLiveAreas: () => Promise<LiveArea[]>;
+    getLiveAreaRooms: (
+      parentAreaId: number,
+      areaId: number,
+      page: number,
+    ) => Promise<LiveRecommendPage>;
+    getLiveSuperChats: (roomId: number) => Promise<LiveSuperChat[]>;
+    getBangumiTimeline: (type: 1 | 4) => Promise<BangumiTimelineDay[]>;
+    getBangumiIndexCondition: (
+      seasonType: number,
+    ) => Promise<BangumiIndexCondition>;
+    getBangumiIndex: (query: BangumiIndexQuery) => Promise<BangumiIndexPage>;
     getFollowingLives: () => Promise<FollowingLivePage>;
     getLiveRoom: (roomId: number) => Promise<LiveRoomDetail>;
     getLivePlayUrl: (roomId: number, qn?: number) => Promise<LivePlayInfo>;
@@ -2303,6 +2427,7 @@ export interface BiliDeskApi {
     getVideoHeatmap: (bvid: string, cid: number) => Promise<number[]>;
     getArchiveNotes: (aid: number) => Promise<ArchiveNote[]>;
     addArchiveNote: (aid: number, title: string, text: string) => Promise<void>;
+    deleteArchiveNote: (aid: number, noteId: string) => Promise<void>;
     downloadVideo: (bvid: string, cid: number, qn?: number) => Promise<boolean>;
     getSeason: (
       kind: "bangumi" | "cheese",
@@ -2529,10 +2654,14 @@ export interface BiliDeskApi {
       offset?: string,
     ) => Promise<SpaceDynamicPage>;
     getSpaceOpus: (mid: number, offset?: string) => Promise<SpaceOpusPage>;
+    getSpaceShowcase: (mid: number) => Promise<SpaceShowcase>;
     getFollowDynamics: (
       offset?: string,
       type?: DynamicFeedType,
+      hostMid?: number,
     ) => Promise<SpaceDynamicPage>;
+    getDynamicsUpList: () => Promise<DynamicUpItem[]>;
+    getDynamicsUpdateNum: (baseline?: string) => Promise<number>;
     getDynamicDetail: (id: string) => Promise<SpaceDynamicItem>;
     doDynamicVote: (
       voteId: string,

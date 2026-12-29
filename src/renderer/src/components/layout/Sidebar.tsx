@@ -19,6 +19,10 @@ import {
 import { cn } from "@/lib/utils";
 import { useAppStore } from "@/stores/app-store";
 import { useNavigationStore } from "@/stores/navigation-store";
+import {
+  startDynamicsUpdatePolling,
+  useDynamicsUpdateStore,
+} from "@/stores/dynamics-update-store";
 import { BiliImage } from "@/components/ui/bili-image";
 import { SlidingTrack } from "@/components/ui/sliding-track";
 
@@ -77,6 +81,8 @@ export function Sidebar() {
   const { user } = useAppStore();
   const lastSection = useNavigationStore((state) => state.lastSection);
   const [messageUnread, setMessageUnread] = useState(0);
+  const dynamicsUpdate = useDynamicsUpdateStore((state) => state.count);
+  const loginMid = user?.isLogin ? user.mid : 0;
   const [order, setOrder] = useState<string[]>(readNavOrder);
   const [dragging, setDragging] = useState<string | null>(null);
   const orderedItems = useMemo(
@@ -153,6 +159,11 @@ export function Sidebar() {
     };
   }, [user?.isLogin]);
 
+  useEffect(() => {
+    if (!loginMid) return;
+    return startDynamicsUpdatePolling();
+  }, [loginMid]);
+
   return (
     <aside
       data-app-chrome
@@ -213,6 +224,14 @@ export function Sidebar() {
               >
                 <Icon className="h-4 w-4" />
                 <span className="min-w-0 flex-1 truncate">{label}</span>
+                {to === "/dynamics" && dynamicsUpdate > 0 && (
+                  <span
+                    className="rounded-full bg-primary px-1.5 text-[10px] font-medium leading-4 text-primary-foreground"
+                    title={`${dynamicsUpdate} 条新动态`}
+                  >
+                    {dynamicsUpdate > 99 ? "99+" : dynamicsUpdate}
+                  </span>
+                )}
                 {to === "/messages" && messageUnread > 0 && (
                   <span className="rounded-full bg-primary px-1.5 text-[10px] font-medium leading-4 text-primary-foreground">
                     {messageUnread > 99 ? "99+" : messageUnread}

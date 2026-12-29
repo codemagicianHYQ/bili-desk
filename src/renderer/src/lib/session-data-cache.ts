@@ -106,7 +106,7 @@ export const commentsCache = createTtlLruCache<CommentsListCache>({
 });
 
 export const dynamicsTabCache = createTtlLruCache<DynamicsTabCache>({
-  maxSize: 4,
+  maxSize: 12,
   ttlMs: 10 * MINUTE,
   idleMs: 10 * MINUTE,
 });

@@ -1,6 +1,7 @@
 import { BrowserWindow, dialog, ipcMain } from "electron";
 import { IPC } from "@shared/ipc-channels";
 import type {
+  BangumiIndexQuery,
   SearchArticleOrder,
   SearchOrder,
   SearchUserOrder,
@@ -104,6 +105,34 @@ export function registerBiliIpc(): void {
   );
   ipcMain.handle(IPC.BILI_LIVE_RECOMMEND, (_e, page?: number) =>
     biliApi.getLiveRecommend(page),
+  );
+  handleIpc(IPC.BILI_LIVE_AREAS, () => biliApi.getLiveAreas());
+  handleIpc(
+    IPC.BILI_LIVE_AREA_ROOMS,
+    (_e, parentAreaId: number, areaId: number, page: number) =>
+      biliApi.getLiveAreaRooms(parentAreaId, areaId, page),
+  );
+  handleIpc(IPC.BILI_LIVE_SUPER_CHATS, (_e, roomId: number) =>
+    biliApi.getLiveSuperChats(roomId),
+  );
+  handleIpc(IPC.BILI_BANGUMI_TIMELINE, (_e, type: 1 | 4) =>
+    biliApi.getBangumiTimeline(type),
+  );
+  handleIpc(IPC.BILI_BANGUMI_INDEX_CONDITION, (_e, seasonType: number) =>
+    biliApi.getBangumiIndexCondition(seasonType),
+  );
+  handleIpc(IPC.BILI_BANGUMI_INDEX, (_e, query: BangumiIndexQuery) =>
+    biliApi.getBangumiIndex(query),
+  );
+  handleIpc(IPC.BILI_SPACE_SHOWCASE, (_e, mid: number) =>
+    biliApi.getSpaceShowcase(mid),
+  );
+  handleIpc(IPC.BILI_DYNAMICS_UP_LIST, () => biliApi.getDynamicsUpList());
+  handleIpc(IPC.BILI_DYNAMICS_UPDATE_NUM, (_e, baseline?: string) =>
+    biliApi.getDynamicsUpdateNum(baseline ?? ""),
+  );
+  handleIpc(IPC.BILI_VIDEO_NOTE_DELETE, (_e, aid: number, noteId: string) =>
+    biliApi.deleteArchiveNote(aid, noteId),
   );
   ipcMain.handle(IPC.BILI_LIVE_FOLLOWING, () => biliApi.getFollowingLives());
   ipcMain.handle(IPC.BILI_LIVE_ROOM, (_e, roomId: number) =>
@@ -685,8 +714,12 @@ export function registerBiliIpc(): void {
   );
   handleIpc(
     IPC.BILI_FOLLOW_DYNAMICS,
-    (_e, offset?: string, type?: "all" | "video" | "article") =>
-      biliApi.getFollowDynamics(offset ?? "", type ?? "all"),
+    (
+      _e,
+      offset?: string,
+      type?: "all" | "video" | "article",
+      hostMid?: number,
+    ) => biliApi.getFollowDynamics(offset ?? "", type ?? "all", hostMid ?? 0),
   );
   handleIpc(IPC.BILI_DYNAMIC_DETAIL, (_e, id: string) =>
     biliApi.getDynamicDetail(id),
@@ -926,15 +959,15 @@ export function registerBiliIpc(): void {
   handleIpc(IPC.BILI_SUBSCRIBED_COLLECTIONS, (_e, page?: number) =>
     biliApi.getSubscribedCollections(page),
   );
-  handleIpc(IPC.BILI_INVALID_COLLECTIONS_SCAN, () =>
-    scanInvalidCollections(),
-  );
+  handleIpc(IPC.BILI_INVALID_COLLECTIONS_SCAN, () => scanInvalidCollections());
   handleIpc(IPC.BILI_INVALID_COLLECTIONS_GET, () =>
     getInvalidCollectionArchive(),
   );
   handleIpc(IPC.BILI_INVALID_COLLECTIONS_CLEAN, (_e, seasonIds?: number[]) =>
     cleanInvalidCollections(
-      Array.isArray(seasonIds) ? seasonIds.map(Number).filter((id) => id > 0) : undefined,
+      Array.isArray(seasonIds)
+        ? seasonIds.map(Number).filter((id) => id > 0)
+        : undefined,
     ),
   );
   handleIpc(IPC.BILI_COLLECTIONS_LOCAL, () => fetchLocalCollections());

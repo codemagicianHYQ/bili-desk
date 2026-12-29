@@ -1,4 +1,11 @@
-import type { OpusFavItem, UserCollectionItem, VideoItem } from "@shared/types";
+import { useEffect, useState } from "react";
+import type {
+  OpusFavItem,
+  SpaceShowcase,
+  SpaceShowcaseVideo,
+  UserCollectionItem,
+  VideoItem,
+} from "@shared/types";
 import { OpusAppLink } from "@/components/opus/OpusAppLink";
 import { BiliImage } from "@/components/ui/bili-image";
 import { VideoCard } from "@/components/video/VideoCard";
@@ -38,7 +45,48 @@ function SectionHead({
   );
 }
 
+const SHOWCASE_TTL = 5 * 60_000;
+const showcaseCache = new Map<number, { at: number; data: SpaceShowcase }>();
+
+function readShowcase(mid: number): SpaceShowcase | null {
+  const hit = showcaseCache.get(mid);
+  return hit && Date.now() - hit.at < SHOWCASE_TTL ? hit.data : null;
+}
+
+function ShowcaseSection({
+  title,
+  items,
+  gridClass,
+}: {
+  title: string;
+  items: SpaceShowcaseVideo[];
+  gridClass: string;
+}) {
+  if (items.length === 0) return null;
+  return (
+    <section>
+      <SectionHead title={title} />
+      <div className={cn("grid gap-4", gridClass)}>
+        {items.map(({ video, reason }) => (
+          <div key={video.bvid} className="min-w-0">
+            <VideoCard video={video} />
+            {reason && (
+              <p
+                title={reason}
+                className="mt-2 line-clamp-2 rounded-lg bg-secondary/60 px-2.5 py-1.5 text-xs text-muted-foreground"
+              >
+                {reason}
+              </p>
+            )}
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 export function UpSpaceHome({
+  mid,
   videos,
   videoCount,
   opus,
@@ -48,6 +96,7 @@ export function UpSpaceHome({
   gridClass,
   onOpenTab,
 }: {
+  mid: number;
   videos: VideoItem[];
   videoCount: number;
   opus: OpusFavItem[];
@@ -61,16 +110,56 @@ export function UpSpaceHome({
   const hasOpus = opus.length > 0;
   const hasCollection = collections.length > 0;
 
-  if (!hasVideo && !hasOpus && !hasCollection) {
+  const [showcase, setShowcase] = useState(() => readShowcase(mid));
+  const [showcaseLoading, setShowcaseLoading] = useState(!showcase);
+  const [allLikes, setAllLikes] = useState(false);
+
+  useEffect(() => {
+    if (!mid || readShowcase(mid)) {
+      setShowcaseLoading(false);
+      return;
+    }
+    let cancelled = false;
+    window.biliDesk.bili
+      .getSpaceShowcase(mid)
+      .then((data) => {
+        showcaseCache.set(mid, { at: Date.now(), data });
+        if (!cancelled) setShowcase(data);
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (!cancelled) setShowcaseLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [mid]);
+
+  const likes = showcase?.likes ?? [];
+  const hasShowcase = Boolean(
+    showcase?.top || showcase?.masterpieces.length || likes.length,
+  );
+
+  if (!hasVideo && !hasOpus && !hasCollection && !hasShowcase) {
     return (
       <p className="text-sm text-muted-foreground">
-        该 UP 暂无公开的主页内容
+        {showcaseLoading ? "加载主页..." : "该 UP 暂无公开的主页内容"}
       </p>
     );
   }
 
   return (
     <div className="space-y-8">
+      <ShowcaseSection
+        title="置顶视频"
+        items={showcase?.top ? [showcase.top] : []}
+        gridClass={gridClass}
+      />
+      <ShowcaseSection
+        title="代表作"
+        items={showcase?.masterpieces ?? []}
+        gridClass={gridClass}
+      />
       {hasVideo && (
         <section>
           <SectionHead
@@ -155,6 +244,26 @@ export function UpSpaceHome({
               </button>
             ))}
           </div>
+        </section>
+      )}
+
+      {likes.length > 0 && (
+        <section>
+          <SectionHead title="最近点赞的视频" count={likes.length} />
+          <div className={cn("grid gap-4", gridClass)}>
+            {(allLikes ? likes : likes.slice(0, 6)).map((video) => (
+              <VideoCard key={video.bvid} video={video} />
+            ))}
+          </div>
+          {likes.length > 6 && (
+            <button
+              type="button"
+              onClick={() => setAllLikes((value) => !value)}
+              className="mx-auto mt-4 block text-xs text-muted-foreground transition-colors hover:text-primary"
+            >
+              {allLikes ? "收起" : `展开全部 ${likes.length} 个`}
+            </button>
+          )}
         </section>
       )}
     </div>

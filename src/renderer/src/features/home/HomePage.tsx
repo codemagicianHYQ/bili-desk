@@ -18,6 +18,7 @@ import { useAppStore } from "@/stores/app-store";
 import { VideoCard } from "@/components/video/VideoCard";
 import { LiveCard } from "@/components/live/LiveCard";
 import { FollowingLiveList } from "@/components/live/FollowingLiveList";
+import { LiveAreaBrowser } from "@/components/live/LiveAreaBrowser";
 import { SearchUserPanel } from "@/features/home/SearchUserPanel";
 import { SearchArticlePanel } from "@/features/home/SearchArticlePanel";
 import { SearchMediaPanel } from "@/features/home/SearchMediaPanel";
@@ -172,7 +173,9 @@ export function HomePage() {
   const skipSuggestOnceRef = useRef(false);
 
   const isLiveTab = homeTab === "live";
-  const isSearchMode = !isLiveTab && query.length > 0;
+  const isBangumiTab = homeTab === "bangumi";
+  const isOffVideo = homeTab !== "video";
+  const isSearchMode = !isOffVideo && query.length > 0;
   const isVideoSearchCategory =
     searchCategory === "all" || searchCategory === "video";
   const isUserSearchCategory = searchCategory === "user";
@@ -196,9 +199,9 @@ export function HomePage() {
     }
   }, [homeTab]);
 
-  // 切到直播时清空本地搜索输入（TopBar 已 clear store）
+  // 切到直播或番剧时清空本地搜索输入（TopBar 已 clear store）
   useEffect(() => {
-    if (!isLiveTab) return;
+    if (!isOffVideo) return;
     searchLoadSeqRef.current += 1;
     suggestSeqRef.current += 1;
     setKeyword("");
@@ -214,7 +217,7 @@ export function HomePage() {
     searchPageCacheRef.current.clear();
     searchNextApiPageRef.current.clear();
     searchStableTotalRef.current = 0;
-  }, [isLiveTab]);
+  }, [isOffVideo]);
 
   useEffect(() => {
     if ((refreshing || liveRefreshing) && scrollRef.current && !isSearchMode) {
@@ -625,9 +628,9 @@ export function HomePage() {
   ]);
 
   const handleLoadMore = useCallback(async () => {
-    if (isSearchMode || isLiveTab) return;
+    if (isSearchMode || isOffVideo) return;
     await loadMoreRecommend();
-  }, [isSearchMode, isLiveTab, loadMoreRecommend]);
+  }, [isSearchMode, isOffVideo, loadMoreRecommend]);
 
   const handleLoadMoreLive = useCallback(async () => {
     if (!isLiveTab) return;
@@ -635,7 +638,7 @@ export function HomePage() {
   }, [isLiveTab, loadMoreLive]);
 
   useEffect(() => {
-    if (isSearchMode || isLiveTab) return;
+    if (isSearchMode || isOffVideo) return;
 
     const root = scrollRef.current;
     const target = sentinelRef.current;
@@ -657,7 +660,7 @@ export function HomePage() {
     displayLoading,
     refreshing,
     isSearchMode,
-    isLiveTab,
+    isOffVideo,
     displayVideos.length,
   ]);
 
@@ -701,7 +704,7 @@ export function HomePage() {
     !isLiveTab && !isSearchMode && !hydrated && Boolean(recommendError);
 
   return (
-    <div className="flex h-full flex-col">
+    <div className={cn("flex h-full flex-col", isBangumiTab && "hidden")}>
       {!isLiveTab && (
         <div className="shrink-0 space-y-3 border-b border-border px-6 py-3">
           <form onSubmit={handleSubmit} className="flex gap-2">
@@ -930,53 +933,59 @@ export function HomePage() {
                   </p>
                 )}
 
-                <section className="space-y-3">
-                  <h2 className="text-sm font-semibold">推荐直播</h2>
-                  {liveError && liveRooms.length === 0 ? (
-                    <p className="py-8 text-center text-sm text-red-400">
+                <LiveAreaBrowser
+                  gridClass={GRID_COLS_CLASS[homeGridColumns]}
+                  followedMids={followedMidSet}
+                  refreshing={liveRefreshing}
+                >
+                  <section className="space-y-3">
+                    <h2 className="text-sm font-semibold">推荐直播</h2>
+                    {liveError && liveRooms.length === 0 ? (
+                      <p className="py-8 text-center text-sm text-red-400">
+                        {liveError}
+                      </p>
+                    ) : (
+                      <div
+                        className={cn(
+                          "grid gap-4",
+                          GRID_COLS_CLASS[homeGridColumns],
+                        )}
+                      >
+                        {liveRooms.map((room) => (
+                          <LiveCard
+                            key={room.roomId}
+                            room={room}
+                            showFollowedBadge={followedMidSet.has(room.uid)}
+                          />
+                        ))}
+                      </div>
+                    )}
+                  </section>
+
+                  <div
+                    ref={liveSentinelRef}
+                    className="flex items-center justify-center gap-2 py-4 text-sm text-muted-foreground"
+                  >
+                    {liveRefreshing || liveLoadingMore ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        {liveRefreshing ? "正在刷新..." : "加载更多..."}
+                      </>
+                    ) : liveHasMore ? (
+                      "继续下滑加载更多"
+                    ) : liveRooms.length > 0 ? (
+                      "已经到底啦"
+                    ) : liveError ? null : (
+                      "暂无直播推荐"
+                    )}
+                  </div>
+
+                  {liveError && liveHydrated && liveRooms.length > 0 && (
+                    <p className="pb-2 text-center text-sm text-red-400">
                       {liveError}
                     </p>
-                  ) : (
-                    <div
-                      className={cn(
-                        "grid gap-4",
-                        GRID_COLS_CLASS[homeGridColumns],
-                      )}
-                    >
-                      {liveRooms.map((room) => (
-                        <LiveCard
-                          key={room.roomId}
-                          room={room}
-                          showFollowedBadge={followedMidSet.has(room.uid)}
-                        />
-                      ))}
-                    </div>
                   )}
-                </section>
-
-                <div
-                  ref={liveSentinelRef}
-                  className="flex items-center justify-center gap-2 py-4 text-sm text-muted-foreground"
-                >
-                  {liveRefreshing || liveLoadingMore ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      {liveRefreshing ? "正在刷新..." : "加载更多..."}
-                    </>
-                  ) : liveHasMore ? (
-                    "继续下滑加载更多"
-                  ) : liveRooms.length > 0 ? (
-                    "已经到底啦"
-                  ) : liveError ? null : (
-                    "暂无直播推荐"
-                  )}
-                </div>
-
-                {liveError && liveHydrated && liveRooms.length > 0 && (
-                  <p className="pb-2 text-center text-sm text-red-400">
-                    {liveError}
-                  </p>
-                )}
+                </LiveAreaBrowser>
               </div>
             )
           ) : videoBootLoading ? (

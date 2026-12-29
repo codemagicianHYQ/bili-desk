@@ -46,6 +46,7 @@ export function TopBar({ title, subtitle }: TopBarProps) {
 
   const isHome = location.pathname === "/";
   const isHomeLive = isHome && homeTab === "live";
+  const isHomeBangumi = isHome && homeTab === "bangumi";
   const isSearching = isHome && homeTab === "video" && searchQuery.length > 0;
   const isFollowing = location.pathname === "/following";
   const isFavorites = location.pathname === "/favorites";
@@ -71,23 +72,27 @@ export function TopBar({ title, subtitle }: TopBarProps) {
     isMessages ||
     isVideo ||
     isLive;
-  const showGridPicker = isHome || isWatchLater || isUpSpace;
+  const showGridPicker =
+    (isHome && !isHomeBangumi) || isWatchLater || isUpSpace;
   const homeTabs = [
     { id: "video" as const, label: "视频" },
     { id: "live" as const, label: "直播" },
+    { id: "bangumi" as const, label: "番剧" },
   ];
 
-  const refreshing = isHome
-    ? isHomeLive
-      ? homeLiveRefreshing
-      : homeRefreshing
-    : isFollowing
-      ? followingRefreshing
-      : isFavorites
-        ? favoritesRefreshing
-        : isWatchLater
-          ? watchLaterRefreshing
-          : eventRefreshPath === location.pathname;
+  const refreshing = isHomeBangumi
+    ? eventRefreshPath === location.pathname
+    : isHome
+      ? isHomeLive
+        ? homeLiveRefreshing
+        : homeRefreshing
+      : isFollowing
+        ? followingRefreshing
+        : isFavorites
+          ? favoritesRefreshing
+          : isWatchLater
+            ? watchLaterRefreshing
+            : eventRefreshPath === location.pathname;
 
   useEffect(() => {
     if (!eventRefreshPath) return;
@@ -115,7 +120,8 @@ export function TopBar({ title, subtitle }: TopBarProps) {
       );
       return;
     }
-    if (isHomeLive) void homeLiveRefresh();
+    if (isHomeBangumi) dispatchPageRefresh("bilidesk:refresh-bangumi");
+    else if (isHomeLive) void homeLiveRefresh();
     else if (isHome) void homeRefresh();
     else if (isFollowing) void followingRefresh();
     else if (isFavorites) void favoritesRefresh();
@@ -145,31 +151,33 @@ export function TopBar({ title, subtitle }: TopBarProps) {
     navigate("/");
   };
 
-  const refreshLabel = isSearching
-    ? "刷新搜索结果"
-    : isHomeLive
-      ? "刷新直播"
-      : isHome
-        ? "刷新推荐"
-        : isFollowing
-          ? "刷新关注"
-          : isFavorites
-            ? "刷新收藏"
-            : isDynamics
-              ? "刷新动态"
-              : isHistory
-                ? "刷新历史"
-                : isPopular
-                  ? "刷新热门"
-                  : isCollections
-                    ? "刷新合集"
-                    : isMessages
-                      ? "刷新消息"
-                      : isVideo
-                        ? "刷新播放器"
-                        : isLive
-                          ? "刷新直播"
-                          : "刷新稍后再看";
+  const refreshLabel = isHomeBangumi
+    ? "刷新番剧"
+    : isSearching
+      ? "刷新搜索结果"
+      : isHomeLive
+        ? "刷新直播"
+        : isHome
+          ? "刷新推荐"
+          : isFollowing
+            ? "刷新关注"
+            : isFavorites
+              ? "刷新收藏"
+              : isDynamics
+                ? "刷新动态"
+                : isHistory
+                  ? "刷新历史"
+                  : isPopular
+                    ? "刷新热门"
+                    : isCollections
+                      ? "刷新合集"
+                      : isMessages
+                        ? "刷新消息"
+                        : isVideo
+                          ? "刷新播放器"
+                          : isLive
+                            ? "刷新直播"
+                            : "刷新稍后再看";
 
   return (
     <header

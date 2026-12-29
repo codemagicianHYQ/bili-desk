@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { useHomeSearchStore } from "@/stores/home-search-store";
 
-export type HomeTab = "video" | "live";
+export type HomeTab = "video" | "live" | "bangumi";
 
 interface HomeTabState {
   tab: HomeTab;
@@ -12,7 +12,7 @@ export const useHomeTabStore = create<HomeTabState>((set, get) => ({
   tab: "video",
   setTab: (tab) => {
     if (get().tab === tab) return;
-    if (tab === "live") {
+    if (tab !== "video") {
       useHomeSearchStore.getState().clear();
     }
     set({ tab });

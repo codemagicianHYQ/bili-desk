@@ -1,4 +1,9 @@
-import type { LiveChatMessage, LiveDanmuInfo } from "@shared/types";
+import type {
+  LiveChatMessage,
+  LiveDanmuInfo,
+  LiveSuperChat,
+} from "@shared/types";
+import { parseLiveSuperChat } from "@shared/utils/live-super-chat";
 import { parseDanmuMsgEmotes } from "@shared/utils/live-danmu-emotes";
 import {
   decodeLivePackets,
@@ -24,6 +29,8 @@ interface ConnectLiveDanmuOptions {
   onMessage: (message: LiveChatMessage) => void;
   onStats?: (stats: LiveDanmuStats) => void;
   onStatus?: (status: "connecting" | "live" | "closed") => void;
+  onSuperChat?: (item: LiveSuperChat) => void;
+  onSuperChatDelete?: (ids: string[]) => void;
 }
 
 const SKIP_CMDS = new Set([
@@ -157,6 +164,8 @@ export function connectLiveDanmu({
   onMessage,
   onStats,
   onStatus,
+  onSuperChat,
+  onSuperChatDelete,
 }: ConnectLiveDanmuOptions): () => void {
   let closed = false;
   let socket: WebSocket | null = null;
@@ -261,6 +270,16 @@ export function connectLiveDanmu({
                 string,
                 unknown
               >;
+              if (json.cmd === "SUPER_CHAT_MESSAGE") {
+                const item = parseLiveSuperChat(json.data);
+                if (item) onSuperChat?.(item);
+                continue;
+              }
+              if (json.cmd === "SUPER_CHAT_MESSAGE_DELETE") {
+                const ids = (json.data as { ids?: unknown } | undefined)?.ids;
+                if (Array.isArray(ids)) onSuperChatDelete?.(ids.map(String));
+                continue;
+              }
               const before = already.live;
               parseNotify(
                 json,

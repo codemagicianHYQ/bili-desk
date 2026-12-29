@@ -3,10 +3,13 @@ import { formatDisplayedError } from "@/lib/ipc-error";
 import { Link, useLocation } from "react-router-dom";
 import type {
   DynamicFeedType,
+  DynamicUpItem,
   LiveRoomItem,
   SpaceDynamicItem,
 } from "@shared/types";
 import { DynamicFeedCard } from "@/components/dynamic/DynamicFeedCard";
+import { DynamicsUpBar } from "@/components/dynamic/DynamicsUpBar";
+import { useDynamicsUpdateStore } from "@/stores/dynamics-update-store";
 import { PublishDynamicDialog } from "@/components/dynamic/PublishDynamicDialog";
 import { FollowingLiveList } from "@/components/live/FollowingLiveList";
 import { Button } from "@/components/ui/button";
@@ -18,7 +21,7 @@ import {
   dynamicsTabCache,
   type DynamicsTabCache,
 } from "@/lib/session-data-cache";
-import { Columns2, Loader2, Square } from "lucide-react";
+import { ArrowUp, Columns2, Loader2, Square } from "lucide-react";
 import { notifyRefreshDone } from "@/lib/page-refresh";
 
 type UiTab = "all" | "video" | "live" | "text";
@@ -62,6 +65,10 @@ function apiTypeForTab(tab: UiTab): DynamicFeedType {
   return "all";
 }
 
+function cacheKeyFor(tab: UiTab, hostMid: number): string {
+  return hostMid ? `${tab}:${hostMid}` : tab;
+}
+
 function rewriteDynamicsCache(
   mutate: (items: SpaceDynamicItem[]) => SpaceDynamicItem[],
 ) {
@@ -99,6 +106,29 @@ export function DynamicsPage() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState("");
   tabRef.current = tab;
+
+  const [ups, setUps] = useState<DynamicUpItem[]>([]);
+  const [hostMid, setHostMid] = useState(0);
+  const hostMidRef = useRef(0);
+  hostMidRef.current = hostMid;
+  const updateCount = useDynamicsUpdateStore((state) => state.count);
+
+  const loadUps = useCallback(async () => {
+    if (!user?.isLogin) {
+      setUps([]);
+      setHostMid(0);
+      return;
+    }
+    try {
+      setUps(await window.biliDesk.bili.getDynamicsUpList());
+    } catch {
+      // 常看栏失败不影响动态流
+    }
+  }, [user?.isLogin]);
+
+  useEffect(() => {
+    void loadUps();
+  }, [loadUps]);
 
   // 直播 Tab：与首页一致，展示关注 UP 当前开播状态（非动态流）
   const [liveRooms, setLiveRooms] = useState<LiveRoomItem[]>([]);
@@ -149,8 +179,10 @@ export function DynamicsPage() {
         return;
       }
 
-      const isCurrent = () => tabRef.current === nextTab;
-      const cached = dynamicsTabCache.get(nextTab);
+      const isCurrent = () =>
+        tabRef.current === nextTab && hostMidRef.current === hostMid;
+      const cacheKey = cacheKeyFor(nextTab, hostMid);
+      const cached = dynamicsTabCache.get(cacheKey);
       const offset = append ? cached?.offset || offsetRef.current : "";
 
       if (isCurrent()) {
@@ -166,7 +198,21 @@ export function DynamicsPage() {
         const result = await window.biliDesk.bili.getFollowDynamics(
           offset,
           apiTypeForTab(nextTab),
+          hostMid,
         );
+
+        if (!append && !hostMid && apiTypeForTab(nextTab) === "all") {
+          useDynamicsUpdateStore
+            .getState()
+            .markSeen(result.updateBaseline ?? "");
+        }
+        if (!append && hostMid) {
+          setUps((prev) =>
+            prev.map((up) =>
+              up.mid === hostMid ? { ...up, hasUpdate: false } : up,
+            ),
+          );
+        }
 
         const filtered = result.items.filter((item) =>
           matchesTab(item, nextTab),
@@ -196,8 +242,8 @@ export function DynamicsPage() {
           emptyFilterPages: emptyPages,
         };
 
-        if (merged.length > 0) dynamicsTabCache.set(nextTab, nextCache);
-        else dynamicsTabCache.delete(nextTab);
+        if (merged.length > 0) dynamicsTabCache.set(cacheKey, nextCache);
+        else dynamicsTabCache.delete(cacheKey);
 
         if (!isCurrent()) return;
 
@@ -218,7 +264,7 @@ export function DynamicsPage() {
         }
       }
     },
-    [user?.isLogin],
+    [user?.isLogin, hostMid],
   );
 
   useEffect(() => {
@@ -234,7 +280,7 @@ export function DynamicsPage() {
       void loadLives();
       return;
     }
-    const cached = dynamicsTabCache.get(tab);
+    const cached = dynamicsTabCache.get(cacheKeyFor(tab, hostMid));
     if (cached && cached.items.length > 0) {
       offsetRef.current = cached.offset;
       emptyFilterPagesRef.current = cached.emptyFilterPages;
@@ -248,18 +294,25 @@ export function DynamicsPage() {
     offsetRef.current = "";
     emptyFilterPagesRef.current = 0;
     void load(tab, false);
-  }, [load, loadLives, tab]);
+  }, [load, loadLives, tab, hostMid]);
 
   useEffect(() => {
     const becameVisible = !wasActiveRef.current && isActive;
     wasActiveRef.current = isActive;
     if (!becameVisible || tab === "live" || !user?.isLogin) return;
-    if (itemsRef.current.length > 0) return;
-    dynamicsTabCache.delete(tab);
+    const hasNew = !hostMid && useDynamicsUpdateStore.getState().count > 0;
+    if (itemsRef.current.length > 0 && !hasNew) return;
+    dynamicsTabCache.delete(cacheKeyFor(tab, hostMid));
+    if (hasNew) {
+      dynamicsTabCache.delete("all");
+      dynamicsTabCache.delete("text");
+      scrollRef.current?.scrollTo({ top: 0 });
+      void loadUps();
+    }
     offsetRef.current = "";
     emptyFilterPagesRef.current = 0;
     void load(tab, false);
-  }, [isActive, load, tab, user?.isLogin]);
+  }, [isActive, load, loadUps, tab, hostMid, user?.isLogin]);
 
   useEffect(() => {
     const onRefresh = () => {
@@ -269,15 +322,49 @@ export function DynamicsPage() {
         void loadLives().finally(notifyRefreshDone);
         return;
       }
-      dynamicsTabCache.delete(tab);
+      dynamicsTabCache.delete(cacheKeyFor(tab, hostMid));
       offsetRef.current = "";
       emptyFilterPagesRef.current = 0;
-      void load(tab, false).finally(notifyRefreshDone);
+      void Promise.all([load(tab, false), loadUps()]).finally(
+        notifyRefreshDone,
+      );
     };
     window.addEventListener("bilidesk:refresh-dynamics", onRefresh);
     return () =>
       window.removeEventListener("bilidesk:refresh-dynamics", onRefresh);
-  }, [load, loadLives, tab]);
+  }, [load, loadLives, loadUps, tab, hostMid]);
+
+  const selectHost = (mid: number) => {
+    if (mid === hostMid) return;
+    if (mid && ups.find((up) => up.mid === mid)?.hasUpdate) {
+      for (const option of TABS) {
+        dynamicsTabCache.delete(cacheKeyFor(option.id, mid));
+      }
+    }
+    setItems([]);
+    setHasMore(false);
+    setLoading(true);
+    setHostMid(mid);
+  };
+
+  const showNewDynamics = () => {
+    for (const option of TABS) dynamicsTabCache.delete(option.id);
+    scrollRef.current?.scrollTo({ top: 0 });
+    void loadUps();
+    const nextTab = tab === "text" ? "text" : "all";
+    if (nextTab === tab && !hostMid) {
+      offsetRef.current = "";
+      void load(tab, false);
+      return;
+    }
+    setItems([]);
+    setHasMore(false);
+    setLoading(true);
+    setHostMid(0);
+    setTab(nextTab);
+  };
+
+  const selectedUp = ups.find((up) => up.mid === hostMid);
 
   useEffect(() => {
     if (tab === "live") return;
@@ -330,6 +417,16 @@ export function DynamicsPage() {
           ))}
         </SlidingTrack>
         <div className="ml-auto flex items-center gap-2">
+          {updateCount > 0 && !loading && (
+            <button
+              type="button"
+              onClick={showNewDynamics}
+              className="inline-flex items-center gap-1.5 rounded-full bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90"
+            >
+              <ArrowUp className="h-3.5 w-3.5" />
+              {updateCount} 条新动态
+            </button>
+          )}
           {tab !== "live" && (
             <div
               className="flex items-center rounded-full border border-border p-0.5"
@@ -417,6 +514,24 @@ export function DynamicsPage() {
               columns === 2 ? "max-w-6xl" : "max-w-2xl",
             )}
           >
+            {ups.length > 0 && (
+              <DynamicsUpBar
+                ups={ups}
+                selectedMid={hostMid}
+                onSelect={selectHost}
+              />
+            )}
+            {selectedUp && (
+              <div className="mb-3 flex items-center justify-between text-sm">
+                <span className="font-medium">{selectedUp.name} 的动态</span>
+                <Link
+                  to={`/up/${selectedUp.mid}`}
+                  className="text-xs text-muted-foreground hover:text-primary"
+                >
+                  进入空间
+                </Link>
+              </div>
+            )}
             {loading && items.length === 0 ? (
               <p className="flex items-center justify-center py-16 text-sm text-muted-foreground">
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -472,6 +587,10 @@ export function DynamicsPage() {
                             );
                           }}
                           onUnfollowed={(mid) => {
+                            setUps((prev) =>
+                              prev.filter((up) => up.mid !== mid),
+                            );
+                            if (mid === hostMid) selectHost(0);
                             setItems((prev) =>
                               prev.filter((entry) => entry.authorMid !== mid),
                             );

@@ -831,6 +831,8 @@ export function UpSpacePage() {
               <p className="text-sm text-muted-foreground">加载主页...</p>
             ) : (
               <UpSpaceHome
+                key={mid}
+                mid={mid}
                 videos={videos}
                 videoCount={total || profile.videos}
                 opus={opusPreview}

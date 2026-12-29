@@ -3,6 +3,7 @@ import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { TopBar } from "@/components/layout/TopBar";
 import { HomePage } from "@/features/home/HomePage";
+import { BangumiPanel } from "@/features/home/BangumiPanel";
 import { FavoritesPage } from "@/features/favorites/FavoritesPage";
 import { FollowingPage } from "@/features/following/FollowingPage";
 import { DynamicsPage } from "@/features/dynamics/DynamicsPage";
@@ -143,7 +144,9 @@ export function MainLayout() {
                   }
                 : path === "/" && homeTab === "live"
                   ? { title: "直播", subtitle: "推荐直播与关注开播" }
-                  : (titles[path] ?? { title: "BiliLoft" });
+                  : path === "/" && homeTab === "bangumi"
+                    ? { title: "番剧", subtitle: "新番时间表与索引" }
+                    : (titles[path] ?? { title: "BiliLoft" });
 
   if (path === "/login") {
     return <Outlet />;
@@ -195,6 +198,7 @@ export function MainLayout() {
         <main data-app-main className="min-h-0 flex-1 overflow-hidden">
           <div className={pageLayer(isHome)} aria-hidden={!isHome}>
             <HomePage />
+            <BangumiPanel />
           </div>
           {(dynamicsKeepAlive || isDynamics) && (
             <div className={pageLayer(isDynamics)} aria-hidden={!isDynamics}>
