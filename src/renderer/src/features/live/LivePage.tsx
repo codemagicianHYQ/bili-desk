@@ -332,6 +332,7 @@ export function LivePage({ roomId, active = true }: LivePageProps) {
 
       <LiveChatPanel
         roomId={realRoomId}
+        uid={room?.uid}
         viewers={viewers}
         active={active}
         className="h-[38vh] w-full border-l-0 border-t lg:h-auto lg:w-[340px] lg:border-l lg:border-t-0"

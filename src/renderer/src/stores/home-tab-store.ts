@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { useHomeSearchStore } from "@/stores/home-search-store";
 
-export type HomeTab = "video" | "live" | "bangumi";
+export type HomeTab = "video" | "region" | "live" | "bangumi";
 
 interface HomeTabState {
   tab: HomeTab;

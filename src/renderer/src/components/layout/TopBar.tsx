@@ -47,6 +47,7 @@ export function TopBar({ title, subtitle }: TopBarProps) {
   const isHome = location.pathname === "/";
   const isHomeLive = isHome && homeTab === "live";
   const isHomeBangumi = isHome && homeTab === "bangumi";
+  const isHomeRegion = isHome && homeTab === "region";
   const isSearching = isHome && homeTab === "video" && searchQuery.length > 0;
   const isFollowing = location.pathname === "/following";
   const isFavorites = location.pathname === "/favorites";
@@ -76,23 +77,25 @@ export function TopBar({ title, subtitle }: TopBarProps) {
     (isHome && !isHomeBangumi) || isWatchLater || isUpSpace;
   const homeTabs = [
     { id: "video" as const, label: "视频" },
+    { id: "region" as const, label: "分区" },
     { id: "live" as const, label: "直播" },
     { id: "bangumi" as const, label: "番剧" },
   ];
 
-  const refreshing = isHomeBangumi
-    ? eventRefreshPath === location.pathname
-    : isHome
-      ? isHomeLive
-        ? homeLiveRefreshing
-        : homeRefreshing
-      : isFollowing
-        ? followingRefreshing
-        : isFavorites
-          ? favoritesRefreshing
-          : isWatchLater
-            ? watchLaterRefreshing
-            : eventRefreshPath === location.pathname;
+  const refreshing =
+    isHomeBangumi || isHomeRegion
+      ? eventRefreshPath === location.pathname
+      : isHome
+        ? isHomeLive
+          ? homeLiveRefreshing
+          : homeRefreshing
+        : isFollowing
+          ? followingRefreshing
+          : isFavorites
+            ? favoritesRefreshing
+            : isWatchLater
+              ? watchLaterRefreshing
+              : eventRefreshPath === location.pathname;
 
   useEffect(() => {
     if (!eventRefreshPath) return;
@@ -120,7 +123,8 @@ export function TopBar({ title, subtitle }: TopBarProps) {
       );
       return;
     }
-    if (isHomeBangumi) dispatchPageRefresh("bilidesk:refresh-bangumi");
+    if (isHomeRegion) dispatchPageRefresh("bilidesk:refresh-region");
+    else if (isHomeBangumi) dispatchPageRefresh("bilidesk:refresh-bangumi");
     else if (isHomeLive) void homeLiveRefresh();
     else if (isHome) void homeRefresh();
     else if (isFollowing) void followingRefresh();
@@ -151,33 +155,35 @@ export function TopBar({ title, subtitle }: TopBarProps) {
     navigate("/");
   };
 
-  const refreshLabel = isHomeBangumi
-    ? "刷新番剧"
-    : isSearching
-      ? "刷新搜索结果"
-      : isHomeLive
-        ? "刷新直播"
-        : isHome
-          ? "刷新推荐"
-          : isFollowing
-            ? "刷新关注"
-            : isFavorites
-              ? "刷新收藏"
-              : isDynamics
-                ? "刷新动态"
-                : isHistory
-                  ? "刷新历史"
-                  : isPopular
-                    ? "刷新热门"
-                    : isCollections
-                      ? "刷新合集"
-                      : isMessages
-                        ? "刷新消息"
-                        : isVideo
-                          ? "刷新播放器"
-                          : isLive
-                            ? "刷新直播"
-                            : "刷新稍后再看";
+  const refreshLabel = isHomeRegion
+    ? "刷新分区"
+    : isHomeBangumi
+      ? "刷新番剧"
+      : isSearching
+        ? "刷新搜索结果"
+        : isHomeLive
+          ? "刷新直播"
+          : isHome
+            ? "刷新推荐"
+            : isFollowing
+              ? "刷新关注"
+              : isFavorites
+                ? "刷新收藏"
+                : isDynamics
+                  ? "刷新动态"
+                  : isHistory
+                    ? "刷新历史"
+                    : isPopular
+                      ? "刷新热门"
+                      : isCollections
+                        ? "刷新合集"
+                        : isMessages
+                          ? "刷新消息"
+                          : isVideo
+                            ? "刷新播放器"
+                            : isLive
+                              ? "刷新直播"
+                              : "刷新稍后再看";
 
   return (
     <header
@@ -197,30 +203,6 @@ export function TopBar({ title, subtitle }: TopBarProps) {
             返回
           </Button>
         )}
-        <div className="flex min-w-0 items-center gap-2">
-          <div className="min-w-0">
-            <h2 className="text-base font-semibold">{title}</h2>
-            {subtitle && (
-              <p className="text-xs text-muted-foreground">{subtitle}</p>
-            )}
-          </div>
-          {showRefresh && (
-            <Button
-              variant="ghost"
-              size="icon"
-              className="shrink-0"
-              disabled={refreshing}
-              onClick={handleRefresh}
-              aria-label={refreshLabel}
-              title={refreshLabel}
-            >
-              <RefreshCw
-                className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`}
-              />
-            </Button>
-          )}
-        </div>
-
         {isHome && (
           <SlidingTrack
             activeId={homeTab}
@@ -245,6 +227,31 @@ export function TopBar({ title, subtitle }: TopBarProps) {
             ))}
           </SlidingTrack>
         )}
+        <div className="flex min-w-0 items-center gap-2">
+          {!isHome && (
+            <div className="min-w-0">
+              <h2 className="text-base font-semibold">{title}</h2>
+              {subtitle && (
+                <p className="text-xs text-muted-foreground">{subtitle}</p>
+              )}
+            </div>
+          )}
+          {showRefresh && (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="shrink-0"
+              disabled={refreshing}
+              onClick={handleRefresh}
+              aria-label={refreshLabel}
+              title={refreshLabel}
+            >
+              <RefreshCw
+                className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`}
+              />
+            </Button>
+          )}
+        </div>
       </div>
 
       <div className="flex items-center gap-2">

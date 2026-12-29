@@ -1,6 +1,10 @@
 import { useEffect, useState } from "react";
 import type { ArchiveNote } from "@shared/types";
 import { ArchiveNoteCard } from "@/components/video/ArchiveNoteCard";
+import {
+  PublicNotes,
+  VideoAppealButton,
+} from "@/components/extras/VideoExtras";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { extractIpcErrorMessage } from "@/lib/ipc-error";
@@ -139,14 +143,17 @@ export function VideoSideTools({
         <p className="text-sm text-muted-foreground">
           下载会保存当前能直接播放的文件。1080P 分段画质需要先调低清晰度。
         </p>
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          onClick={() => void download()}
-        >
-          下载
-        </Button>
+        <div className="flex shrink-0 items-center gap-1">
+          {aid > 0 && <VideoAppealButton aid={aid} />}
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => void download()}
+          >
+            下载
+          </Button>
+        </div>
       </div>
       <div className="space-y-2 rounded-xl border border-border p-3">
         <p className="text-sm font-medium">播放笔记</p>
@@ -186,6 +193,7 @@ export function VideoSideTools({
             </Button>
           </>
         )}
+        <PublicNotes aid={aid} cid={cid} onSeek={onSeek} />
       </div>
       <ConfirmDialog
         open={deleting != null}

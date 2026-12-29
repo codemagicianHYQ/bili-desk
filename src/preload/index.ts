@@ -258,8 +258,10 @@ const api = {
       ipcRenderer.invoke(IPC.BILI_LIVE_DANMU_HISTORY, roomId),
     getLiveEmotes: (roomId: number) =>
       ipcRenderer.invoke(IPC.BILI_LIVE_EMOTES, roomId),
-    sendLiveDanmu: (roomId: number, message: string) =>
-      ipcRenderer.invoke(IPC.BILI_LIVE_DANMU_SEND, roomId, message),
+    sendLiveDanmu: (roomId: number, message: string, color?: number) =>
+      ipcRenderer.invoke(IPC.BILI_LIVE_DANMU_SEND, roomId, message, color),
+    extra: (method: string, ...args: unknown[]) =>
+      ipcRenderer.invoke(IPC.BILI_EXTRA, method, ...args),
     getLiveRoomViewers: (roomId: number, uid?: number) =>
       ipcRenderer.invoke(IPC.BILI_LIVE_ROOM_VIEWERS, roomId, uid),
     getVideo: (bvid: string) => ipcRenderer.invoke(IPC.BILI_VIDEO, bvid),

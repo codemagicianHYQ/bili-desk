@@ -2,6 +2,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { formatDisplayedError } from "@/lib/ipc-error";
 import { Link } from "react-router-dom";
 import type { LiveChatMessage, LiveSuperChat } from "@shared/types";
+import {
+  DanmuColorPicker,
+  LiveRankList,
+  LiveTabs,
+  WHITE,
+  type LiveTab,
+} from "@/components/extras/LiveExtras";
 import { LiveSuperChatList } from "@/components/live/LiveSuperChatList";
 import { mergeLiveEmoteMaps } from "@shared/utils/live-danmu-emotes";
 import { Button } from "@/components/ui/button";
@@ -16,6 +23,7 @@ const MAX_MESSAGES = 280;
 
 interface LiveChatPanelProps {
   roomId: number;
+  uid?: number;
   viewers?: number;
   active?: boolean;
   onStats?: (stats: LiveDanmuStats) => void;
@@ -24,6 +32,7 @@ interface LiveChatPanelProps {
 
 export function LiveChatPanel({
   roomId,
+  uid = 0,
   viewers = 0,
   active = true,
   onStats,
@@ -45,6 +54,8 @@ export function LiveChatPanel({
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
+  const [tab, setTab] = useState<LiveTab>("chat");
+  const [color, setColor] = useState(WHITE);
 
   const mergeMessages = useCallback((incoming: LiveChatMessage[]) => {
     if (incoming.length === 0) return;
@@ -180,7 +191,7 @@ export function LiveChatPanel({
     const el = listRef.current;
     if (!el || !pinBottomRef.current) return;
     el.scrollTop = el.scrollHeight;
-  }, [messages]);
+  }, [messages, tab]);
 
   const send = async () => {
     const text = draft.trim();
@@ -192,7 +203,7 @@ export function LiveChatPanel({
     setSending(true);
     setError("");
     try {
-      await window.biliDesk.bili.sendLiveDanmu(roomId, text);
+      await window.biliDesk.bili.sendLiveDanmu(roomId, text, color);
       setDraft("");
       mergeMessages([
         {
@@ -235,11 +246,19 @@ export function LiveChatPanel({
         </span>
       </header>
 
-      <LiveSuperChatList items={superChats} />
+      {uid > 0 && <LiveTabs value={tab} onChange={setTab} />}
+      {uid > 0 && tab !== "chat" ? (
+        <LiveRankList kind={tab} roomId={roomId} uid={uid} />
+      ) : (
+        <LiveSuperChatList items={superChats} />
+      )}
 
       <div
         ref={listRef}
-        className="min-h-0 flex-1 overflow-y-auto px-3 py-2"
+        className={cn(
+          "min-h-0 flex-1 overflow-y-auto px-3 py-2",
+          tab !== "chat" && "hidden",
+        )}
         onScroll={(event) => {
           const el = event.currentTarget;
           pinBottomRef.current =
@@ -292,6 +311,9 @@ export function LiveChatPanel({
       <div className="shrink-0 space-y-1.5 border-t border-border p-2.5">
         {error ? <p className="text-[11px] text-destructive">{error}</p> : null}
         <div className="flex items-end gap-2">
+          {loggedIn && (
+            <DanmuColorPicker roomId={roomId} value={color} onChange={setColor} />
+          )}
           <textarea
             value={draft}
             rows={2}

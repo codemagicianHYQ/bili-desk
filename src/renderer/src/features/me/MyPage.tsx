@@ -18,6 +18,9 @@ import { MyDynamicsPanel } from "./MyDynamicsPanel";
 import { MyFavoritesPanel } from "./MyFavoritesPanel";
 import { MyFollowPanel } from "./MyFollowPanel";
 import { MyAccountPanel } from "./MyAccountPanel";
+import { AccountExtras } from "@/components/extras/AccountExtras";
+import { AudioPlaylists } from "@/components/extras/MediaExtras";
+import { MyNotesPanel } from "@/components/extras/VideoExtras";
 import {
   Bookmark,
   Crown,
@@ -26,6 +29,7 @@ import {
   Layers,
   Loader2,
   LogOut,
+  NotebookPen,
   Pencil,
   Radio,
   RefreshCw,
@@ -43,6 +47,7 @@ type MyTab =
   | "follow"
   | "cheese"
   | "upower"
+  | "notes"
   | "account";
 
 function normalizeUpVideosPage(data: unknown): {
@@ -75,6 +80,7 @@ const TABS: Array<{ id: MyTab; label: string; icon: typeof Home }> = [
   { id: "follow", label: "追更", icon: RefreshCw },
   { id: "cheese", label: "课堂", icon: GraduationCap },
   { id: "upower", label: "充电", icon: Zap },
+  { id: "notes", label: "笔记", icon: NotebookPen },
   { id: "account", label: "账号", icon: Crown },
 ];
 
@@ -579,11 +585,17 @@ export function MyPage() {
           {visitedTabs.has("favorites") && (
             <div className={tab === "favorites" ? undefined : "hidden"}>
               <MyFavoritesPanel />
+              <div className="mt-8 empty:hidden">
+                <AudioPlaylists />
+              </div>
             </div>
           )}
 
+          {tab === "notes" && <MyNotesPanel />}
+
           {visitedTabs.has("account") && (
-            <div className={tab === "account" ? undefined : "hidden"}>
+            <div className={tab === "account" ? "flex flex-col gap-4" : "hidden"}>
+              <AccountExtras mid={mid} />
               <MyAccountPanel />
             </div>
           )}

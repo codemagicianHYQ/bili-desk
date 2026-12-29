@@ -12,6 +12,7 @@ import type {
   BangumiIndexPage,
   BangumiTimelineDay,
 } from "@shared/types";
+import { BangumiRanking } from "@/components/extras/BangumiExtras";
 import { BiliImage } from "@/components/ui/bili-image";
 import { Button } from "@/components/ui/button";
 import { PaginationBar } from "@/components/ui/pagination-bar";
@@ -536,7 +537,7 @@ export function BangumiPanel() {
 }
 
 function BangumiContent() {
-  const [view, setView] = useState<"timeline" | "index">("timeline");
+  const [view, setView] = useState<"timeline" | "index" | "rank">("timeline");
   const scrollRef = useRef<HTMLDivElement>(null);
   const toTop = useCallback(() => {
     scrollRef.current?.scrollTo({ top: 0 });
@@ -554,6 +555,7 @@ function BangumiContent() {
             [
               { id: "timeline", label: "新番时间表" },
               { id: "index", label: "索引" },
+              { id: "rank", label: "排行榜" },
             ] as const
           ).map((tab) => (
             <button
@@ -574,6 +576,8 @@ function BangumiContent() {
         </SlidingTrack>
         {view === "timeline" ? (
           <Timeline />
+        ) : view === "rank" ? (
+          <BangumiRanking types={SEASON_TYPES} />
         ) : (
           <SeasonIndex onPageTurn={toTop} />
         )}

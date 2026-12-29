@@ -23,6 +23,7 @@ export const COMMENT_REPORT_REASONS: Array<{ id: number; label: string }> = [
 
 interface CommentActionBarProps {
   leading?: ReactNode;
+  afterReply?: ReactNode;
   liked: boolean;
   hated: boolean;
   likeCount: number;
@@ -47,6 +48,7 @@ interface CommentActionBarProps {
 
 export function CommentActionBar({
   leading,
+  afterReply,
   liked,
   hated,
   likeCount,
@@ -123,6 +125,7 @@ export function CommentActionBar({
           <MessageCircle className="h-3.5 w-3.5" />
           回复
         </button>
+        {afterReply}
         {canPin && onPin && (
           <button
             type="button"

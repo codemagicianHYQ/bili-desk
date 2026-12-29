@@ -10,6 +10,10 @@ import {
 } from "@/components/dynamic/DynamicFeedCard";
 import { DynamicCommentSection } from "@/features/dynamics/DynamicCommentSection";
 import { DynamicAttachCards } from "@/components/dynamic/DynamicAttachCards";
+import {
+  DynamicInteractionTabs,
+  LotteryDetailCard,
+} from "@/components/extras/DynamicExtras";
 import { RepostDialog } from "@/components/dynamic/RepostDialog";
 import { BiliImage } from "@/components/ui/bili-image";
 import { ImageLightbox } from "@/components/ui/image-lightbox";
@@ -257,11 +261,19 @@ export function DynamicDetailPage() {
                 </div>
               )}
 
+              {item.hasLottery && <LotteryDetailCard id={item.id} />}
               <DynamicAttachCards item={item} voteMode="detail" />
 
               <DynamicMetaLine item={item} />
 
               <div className="border-t border-border pt-5">
+                <DynamicInteractionTabs
+                  key={item.id}
+                  id={item.id}
+                  reply={item.stats?.reply ?? 0}
+                  forward={item.stats?.forward ?? 0}
+                  like={likeCount}
+                >
                 <DynamicCommentSection
                   oid={commentOid}
                   type={commentType}
@@ -270,6 +282,7 @@ export function DynamicDetailPage() {
                   focusRpid={focusRpid}
                   focusRoot={focusRoot}
                 />
+                </DynamicInteractionTabs>
               </div>
             </div>
 

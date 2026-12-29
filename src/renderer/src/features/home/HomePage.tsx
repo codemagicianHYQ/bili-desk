@@ -15,6 +15,7 @@ import { useHomeLiveStore } from "@/stores/home-live-store";
 import { useHomeSearchStore } from "@/stores/home-search-store";
 import { useHomeTabStore } from "@/stores/home-tab-store";
 import { useAppStore } from "@/stores/app-store";
+import { extra, useExtra } from "@/components/extras/kit";
 import { VideoCard } from "@/components/video/VideoCard";
 import { LiveCard } from "@/components/live/LiveCard";
 import { FollowingLiveList } from "@/components/live/FollowingLiveList";
@@ -173,7 +174,10 @@ export function HomePage() {
   const skipSuggestOnceRef = useRef(false);
 
   const isLiveTab = homeTab === "live";
-  const isBangumiTab = homeTab === "bangumi";
+  const isExternalTab = homeTab === "bangumi" || homeTab === "region";
+  const { data: defaultSearch } = useExtra("default-search", () =>
+    extra("defaultSearch"),
+  );
   const isOffVideo = homeTab !== "video";
   const isSearchMode = !isOffVideo && query.length > 0;
   const isVideoSearchCategory =
@@ -513,6 +517,11 @@ export function HomePage() {
       pickSuggest(suggests[suggestIndex].value);
       return;
     }
+    if (!keyword.trim() && defaultSearch) {
+      setHotOpen(false);
+      runSearch(defaultSearch.keyword, order);
+      return;
+    }
     runSearch(keyword, order);
   };
 
@@ -704,7 +713,7 @@ export function HomePage() {
     !isLiveTab && !isSearchMode && !hydrated && Boolean(recommendError);
 
   return (
-    <div className={cn("flex h-full flex-col", isBangumiTab && "hidden")}>
+    <div className={cn("flex h-full flex-col", isExternalTab && "hidden")}>
       {!isLiveTab && (
         <div className="shrink-0 space-y-3 border-b border-border px-6 py-3">
           <form onSubmit={handleSubmit} className="flex gap-2">
@@ -727,7 +736,7 @@ export function HomePage() {
                     .catch(() => setHotItems([]));
                 }}
                 onKeyDown={handleSuggestKeyDown}
-                placeholder="搜索视频、用户..."
+                placeholder={defaultSearch?.show || "搜索视频、用户..."}
                 autoComplete="off"
                 role="combobox"
                 aria-expanded={showSuggest}
@@ -812,7 +821,7 @@ export function HomePage() {
             <Button
               type="submit"
               size="sm"
-              disabled={!keyword.trim() || searchLoading}
+              disabled={(!keyword.trim() && !defaultSearch) || searchLoading}
             >
               {searchLoading ? (
                 <>

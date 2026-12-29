@@ -150,8 +150,18 @@ export function registerBiliIpc(): void {
   handleIpc(IPC.BILI_LIVE_EMOTES, (_e, roomId: number) =>
     biliApi.getLiveEmotes(roomId),
   );
-  handleIpc(IPC.BILI_LIVE_DANMU_SEND, (_e, roomId: number, message: string) =>
-    biliApi.sendLiveDanmu(roomId, message),
+  handleIpc(IPC.BILI_EXTRA, async (_e, method, ...args) => {
+    const extras = biliApi.extras as unknown as Record<
+      string,
+      (...a: unknown[]) => Promise<unknown>
+    >;
+    if (typeof method !== "string" || !Object.hasOwn(extras, method)) {
+      throw new Error("未知接口");
+    }
+    return extras[method](...args);
+  });
+  handleIpc(IPC.BILI_LIVE_DANMU_SEND, (_e, roomId: number, message: string, color?: number) =>
+    biliApi.sendLiveDanmu(roomId, message, color),
   );
   handleIpc(IPC.BILI_LIVE_ROOM_VIEWERS, (_e, roomId: number, uid?: number) =>
     biliApi.getLiveRoomViewers(roomId, uid),

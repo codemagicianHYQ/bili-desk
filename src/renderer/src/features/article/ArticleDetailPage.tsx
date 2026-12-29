@@ -9,6 +9,7 @@ import {
 import type { ArticleDetail } from "@shared/types";
 import { DynamicCommentSection } from "@/features/dynamics/DynamicCommentSection";
 import { BiliImage } from "@/components/ui/bili-image";
+import { ArticleCollectionCard } from "@/components/extras/MediaExtras";
 import { PageBackHeader } from "@/components/layout/PageBackHeader";
 import { ErrorState } from "@/components/ui/content-unavailable";
 import { sanitizeArticleHtml } from "@/lib/sanitize-article-html";
@@ -250,6 +251,13 @@ export function ArticleDetailPage() {
                   {article.summary || "这篇专栏没有正文内容"}
                 </p>
               )}
+
+              {article.collectionId ? (
+                <ArticleCollectionCard
+                  id={article.collectionId}
+                  current={article.id}
+                />
+              ) : null}
 
               <div className="border-t border-border pt-5">
                 <DynamicCommentSection

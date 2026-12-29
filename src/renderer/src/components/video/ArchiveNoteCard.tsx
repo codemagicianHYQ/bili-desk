@@ -10,8 +10,8 @@ function Segment({
   onSeek,
 }: {
   segment: ArchiveNoteSegment;
-  cid: number;
-  onSeek: (time: number) => void;
+  cid?: number;
+  onSeek: (time: number, cid: number) => void;
 }) {
   if (segment.kind === "image") {
     return (
@@ -23,13 +23,13 @@ function Segment({
     );
   }
   if (segment.kind === "tag") {
-    const otherPart = segment.cid > 0 && segment.cid !== cid;
+    const otherPart = cid !== undefined && segment.cid > 0 && segment.cid !== cid;
     return (
       <button
         type="button"
         disabled={otherPart}
         title={otherPart ? "切换到对应分 P 后可跳转" : "跳转到此处"}
-        onClick={() => onSeek(segment.seconds)}
+        onClick={() => onSeek(segment.seconds, segment.cid)}
         className="mx-0.5 inline-flex items-center gap-1 rounded bg-primary/10 px-1.5 text-xs leading-5 text-primary hover:bg-primary/20 disabled:opacity-60"
       >
         <Flag className="h-3 w-3" />
@@ -55,6 +55,27 @@ function Segment({
     >
       {segment.text}
     </span>
+  );
+}
+
+export function NoteBody({
+  note,
+  cid,
+  onSeek,
+}: {
+  note: ArchiveNote;
+  /** 不传表示任意分 P 都可跳转 */
+  cid?: number;
+  onSeek: (time: number, cid: number) => void;
+}) {
+  return (
+    <>
+      {note.segments.length > 0
+        ? note.segments.map((segment, index) => (
+            <Segment key={index} segment={segment} cid={cid} onSeek={onSeek} />
+          ))
+        : note.summary || "这篇笔记没有内容"}
+    </>
   );
 }
 
@@ -104,16 +125,7 @@ export function ArchiveNoteCard({
       </div>
       {expanded ? (
         <div className="mt-2 whitespace-pre-wrap break-words text-sm leading-6">
-          {note.segments.length > 0
-            ? note.segments.map((segment, index) => (
-                <Segment
-                  key={index}
-                  segment={segment}
-                  cid={cid}
-                  onSeek={onSeek}
-                />
-              ))
-            : note.summary || "这篇笔记没有内容"}
+          <NoteBody note={note} cid={cid} onSeek={onSeek} />
         </div>
       ) : (
         note.summary && (

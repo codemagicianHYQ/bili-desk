@@ -10,7 +10,8 @@ import { OpusAppLink } from "@/components/opus/OpusAppLink";
 import { BiliImage } from "@/components/ui/bili-image";
 import { VideoCard } from "@/components/video/VideoCard";
 import { cn } from "@/lib/utils";
-import { ChevronRight, FileText, Folder } from "lucide-react";
+import { ChevronRight, FileText, Folder, Megaphone } from "lucide-react";
+import { MedalWallSection } from "@/components/extras/AccountExtras";
 
 function SectionHead({
   title,
@@ -85,6 +86,38 @@ function ShowcaseSection({
   );
 }
 
+function RecentSection({
+  title,
+  items,
+  gridClass,
+}: {
+  title: string;
+  items: VideoItem[];
+  gridClass: string;
+}) {
+  const [all, setAll] = useState(false);
+  if (items.length === 0) return null;
+  return (
+    <section>
+      <SectionHead title={title} count={items.length} />
+      <div className={cn("grid gap-4", gridClass)}>
+        {(all ? items : items.slice(0, 6)).map((video) => (
+          <VideoCard key={video.bvid} video={video} />
+        ))}
+      </div>
+      {items.length > 6 && (
+        <button
+          type="button"
+          onClick={() => setAll((value) => !value)}
+          className="mx-auto mt-4 block text-xs text-muted-foreground transition-colors hover:text-primary"
+        >
+          {all ? "收起" : `展开全部 ${items.length} 个`}
+        </button>
+      )}
+    </section>
+  );
+}
+
 export function UpSpaceHome({
   mid,
   videos,
@@ -112,7 +145,6 @@ export function UpSpaceHome({
 
   const [showcase, setShowcase] = useState(() => readShowcase(mid));
   const [showcaseLoading, setShowcaseLoading] = useState(!showcase);
-  const [allLikes, setAllLikes] = useState(false);
 
   useEffect(() => {
     if (!mid || readShowcase(mid)) {
@@ -137,7 +169,11 @@ export function UpSpaceHome({
 
   const likes = showcase?.likes ?? [];
   const hasShowcase = Boolean(
-    showcase?.top || showcase?.masterpieces.length || likes.length,
+    showcase?.top ||
+      showcase?.masterpieces.length ||
+      likes.length ||
+      showcase?.coins.length ||
+      showcase?.notice,
   );
 
   if (!hasVideo && !hasOpus && !hasCollection && !hasShowcase) {
@@ -150,6 +186,19 @@ export function UpSpaceHome({
 
   return (
     <div className="space-y-8">
+      {showcase?.notice && (
+        <section className="flex gap-3.5 rounded-2xl border border-primary/20 bg-gradient-to-r from-primary/10 to-transparent p-4">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary">
+            <Megaphone className="h-4 w-4" />
+          </span>
+          <div className="min-w-0">
+            <h3 className="text-sm font-medium">公告</h3>
+            <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-relaxed text-muted-foreground">
+              {showcase.notice}
+            </p>
+          </div>
+        </section>
+      )}
       <ShowcaseSection
         title="置顶视频"
         items={showcase?.top ? [showcase.top] : []}
@@ -247,25 +296,13 @@ export function UpSpaceHome({
         </section>
       )}
 
-      {likes.length > 0 && (
-        <section>
-          <SectionHead title="最近点赞的视频" count={likes.length} />
-          <div className={cn("grid gap-4", gridClass)}>
-            {(allLikes ? likes : likes.slice(0, 6)).map((video) => (
-              <VideoCard key={video.bvid} video={video} />
-            ))}
-          </div>
-          {likes.length > 6 && (
-            <button
-              type="button"
-              onClick={() => setAllLikes((value) => !value)}
-              className="mx-auto mt-4 block text-xs text-muted-foreground transition-colors hover:text-primary"
-            >
-              {allLikes ? "收起" : `展开全部 ${likes.length} 个`}
-            </button>
-          )}
-        </section>
-      )}
+      <RecentSection
+        title="最近投币的视频"
+        items={showcase?.coins ?? []}
+        gridClass={gridClass}
+      />
+      <RecentSection title="最近点赞的视频" items={likes} gridClass={gridClass} />
+      <MedalWallSection mid={mid} />
     </div>
   );
 }

@@ -8,8 +8,11 @@ import { midHashOf } from "@/components/video/danmaku-match";
 import { useAppStore } from "@/stores/app-store";
 import { Button } from "@/components/ui/button";
 import { extractIpcErrorMessage } from "@/lib/ipc-error";
-import { cn, formatDuration } from "@/lib/utils";
-import { Loader2, X } from "lucide-react";
+import { cn, formatCount, formatDuration } from "@/lib/utils";
+import { Loader2, ThumbsUp, X } from "lucide-react";
+import { extra } from "@/components/extras/kit";
+
+type LikeStats = Record<string, { likes: number; liked: boolean }>;
 
 export function VideoWatchExtras({
   bvid,
@@ -26,7 +29,7 @@ export function VideoWatchExtras({
   >([]);
   const [kind, setKind] = useState<DanmakuFilterKind>("text");
   const [word, setWord] = useState("");
-  const [likedIds, setLikedIds] = useState<Set<string>>(() => new Set());
+  const [likeStats, setLikeStats] = useState<LikeStats>({});
   const selfMid = useAppStore((state) => state.user?.mid ?? 0);
   const selfHash = selfMid > 0 ? midHashOf(selfMid) : "";
   const [filterError, setFilterError] = useState("");
@@ -76,6 +79,30 @@ export function VideoWatchExtras({
       : danmaku;
     return source.slice(0, 40);
   }, [danmaku, query]);
+
+  useEffect(() => {
+    if (!danmakuOpen) return;
+    const ids = visibleDanmaku
+      .map((item) => item.id ?? "")
+      .filter((id) => id && !likeStats[id]);
+    if (ids.length === 0) return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      extra("danmakuLikes", cid, ids)
+        .then((stats) => {
+          if (cancelled) return;
+          const filled: LikeStats = {};
+          for (const id of ids) filled[id] = stats[id] ?? { likes: 0, liked: false };
+          setLikeStats((prev) => ({ ...filled, ...prev }));
+        })
+        .catch(() => undefined);
+    }, 250);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+    // 只在可见列表变化时补拉
+  }, [cid, danmakuOpen, visibleDanmaku]);
 
   const addFilter = async () => {
     const text = word.trim();
@@ -343,7 +370,7 @@ export function VideoWatchExtras({
               visibleDanmaku.map((item, index) => (
                 <div
                   key={`${item.id ?? "dm"}-${item.time}-${index}`}
-                  className="flex items-center gap-2 rounded-lg px-1 py-1 text-xs"
+                  className="flex items-center gap-3 rounded-lg px-2 py-1 text-xs transition-colors hover:bg-secondary/50"
                 >
                   <span className="w-12 shrink-0 text-muted-foreground">
                     {formatDuration(item.time)}
@@ -354,21 +381,31 @@ export function VideoWatchExtras({
                       <button
                         type="button"
                         disabled={busyId === item.id}
-                        className="text-muted-foreground hover:text-pink-400"
+                        aria-label={likeStats[item.id]?.liked ? "取消赞" : "赞"}
+                        className={cn(
+                          "flex min-w-10 items-center gap-1 tabular-nums transition-colors",
+                          likeStats[item.id]?.liked
+                            ? "text-primary"
+                            : "text-muted-foreground hover:text-primary",
+                        )}
                         onClick={() => {
                           const id = item.id;
                           if (!id) return;
-                          const next = !likedIds.has(id);
+                          const next = !likeStats[id]?.liked;
                           setBusyId(id);
                           void window.biliDesk.bili
                             .likeDanmaku(cid, id, next)
                             .then(() =>
-                              setLikedIds((prev) => {
-                                const copy = new Set(prev);
-                                if (next) copy.add(id);
-                                else copy.delete(id);
-                                return copy;
-                              }),
+                              setLikeStats((prev) => ({
+                                ...prev,
+                                [id]: {
+                                  liked: next,
+                                  likes: Math.max(
+                                    0,
+                                    (prev[id]?.likes ?? 0) + (next ? 1 : -1),
+                                  ),
+                                },
+                              })),
                             )
                             .catch((err) =>
                               setFilterError(
@@ -378,7 +415,15 @@ export function VideoWatchExtras({
                             .finally(() => setBusyId(""));
                         }}
                       >
-                        {likedIds.has(item.id) ? "取消赞" : "赞"}
+                        <ThumbsUp
+                          className={cn(
+                            "h-3 w-3",
+                            likeStats[item.id]?.liked && "fill-current",
+                          )}
+                        />
+                        {likeStats[item.id]?.likes
+                          ? formatCount(likeStats[item.id].likes)
+                          : ""}
                       </button>
                       {selfHash &&
                         item.midHash &&

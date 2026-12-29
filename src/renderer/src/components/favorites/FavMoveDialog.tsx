@@ -6,7 +6,8 @@ import {
   OverlayPortal,
 } from "@/components/ui/overlay-portal";
 import { cn } from "@/lib/utils";
-import { Folder, Loader2, X } from "lucide-react";
+import { Copy, Folder, FolderInput, Loader2, X } from "lucide-react";
+import { Segmented } from "@/components/extras/kit";
 
 interface FavMoveDialogProps {
   open: boolean;
@@ -15,7 +16,8 @@ interface FavMoveDialogProps {
   selectedCount: number;
   loading?: boolean;
   error?: string;
-  onConfirm: (targetFolderId: number) => void;
+  /** copy 为 true 时复制；whole 表示整个收藏夹 */
+  onConfirm: (targetFolderId: number, copy: boolean, whole: boolean) => void;
   onClose: () => void;
 }
 
@@ -30,6 +32,16 @@ export function FavMoveDialog({
   onClose,
 }: FavMoveDialogProps) {
   const [targetId, setTargetId] = useState<number | null>(null);
+  const [mode, setMode] = useState<"move" | "copy">("move");
+  const [whole, setWhole] = useState(false);
+  const copying = mode === "copy" || selectedCount === 0;
+  const verb = copying ? "复制" : "移动";
+
+  useEffect(() => {
+    if (!open) return;
+    setMode("move");
+    setWhole(selectedCount === 0);
+  }, [open, selectedCount]);
 
   useEffect(() => {
     if (!open) {
@@ -52,9 +64,8 @@ export function FavMoveDialog({
   if (!open) return null;
 
   const targets = folders.filter((folder) => folder.id !== sourceFolderId);
-  const sourceTitle =
-    folders.find((folder) => folder.id === sourceFolderId)?.title ??
-    "当前收藏夹";
+  const source = folders.find((folder) => folder.id === sourceFolderId);
+  const sourceTitle = source?.title ?? "当前收藏夹";
 
   return (
     <OverlayPortal>
@@ -74,9 +85,11 @@ export function FavMoveDialog({
       >
         <div className="flex items-start justify-between gap-3 border-b border-border px-5 py-4">
           <div>
-            <h2 className="text-base font-semibold">批量移动到收藏夹</h2>
+            <h2 className="text-base font-semibold">{verb}到其他收藏夹</h2>
             <p className="mt-1 text-xs text-muted-foreground">
-              已选 {selectedCount} 个视频 · 从「{sourceTitle}」移出
+              {copying
+                ? `保留「${sourceTitle}」中的原内容`
+                : `已选 ${selectedCount} 个视频 · 从「${sourceTitle}」移出`}
             </p>
           </div>
           <button
@@ -90,10 +103,41 @@ export function FavMoveDialog({
           </button>
         </div>
 
-        <div className="max-h-[50vh] space-y-1 overflow-y-auto p-3">
+        {selectedCount > 0 && (
+          <div className="space-y-3 px-5 pt-4">
+            <Segmented
+              className="flex"
+              value={mode}
+              onChange={(next) => !loading && setMode(next)}
+              options={[
+                { id: "move", label: <><FolderInput className="h-3.5 w-3.5" />移动</> },
+                { id: "copy", label: <><Copy className="h-3.5 w-3.5" />复制</> },
+              ]}
+            />
+            {copying && (
+              <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
+                <input
+                  type="checkbox"
+                  checked={whole}
+                  disabled={loading}
+                  onChange={(e) => setWhole(e.target.checked)}
+                  className="accent-primary"
+                />
+                复制整个收藏夹（含未加载的内容，共 {source?.mediaCount ?? 0} 个）
+              </label>
+            )}
+          </div>
+        )}
+        {selectedCount === 0 && (
+          <p className="mx-5 mt-4 rounded-xl bg-primary/10 px-3 py-2 text-xs text-primary">
+            将复制整个收藏夹的 {source?.mediaCount ?? 0} 个内容
+          </p>
+        )}
+
+        <div className="max-h-[45vh] space-y-1 overflow-y-auto p-3">
           {targets.length === 0 ? (
             <p className="px-2 py-8 text-center text-sm text-muted-foreground">
-              没有其他可移动到的收藏夹
+              没有其他可选的收藏夹
             </p>
           ) : (
             targets.map((folder) => {
@@ -141,16 +185,16 @@ export function FavMoveDialog({
             className="flex-1"
             disabled={loading || targetId == null || targets.length === 0}
             onClick={() => {
-              if (targetId != null) onConfirm(targetId);
+              if (targetId != null) onConfirm(targetId, copying, copying && whole);
             }}
           >
             {loading ? (
               <>
                 <Loader2 className="h-4 w-4 animate-spin" />
-                移动中...
+                {verb}中...
               </>
             ) : (
-              "确认移动"
+              `确认${verb}`
             )}
           </Button>
         </div>

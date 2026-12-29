@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import type { SeasonDetail, SeasonEpisode, VideoPlayInfo } from "@shared/types";
+import { BangumiReviews } from "@/components/extras/BangumiExtras";
 import { PageBackHeader } from "@/components/layout/PageBackHeader";
 import { VideoPlayer } from "@/components/video/VideoPlayer";
 import { BiliImage } from "@/components/ui/bili-image";
@@ -160,7 +161,14 @@ export function SeasonPage() {
                   </div>
                 )}
               </div>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4">
+              <div
+                className={cn(
+                  "grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4",
+                  detail.mediaId &&
+                    detail.episodes.length > 12 &&
+                    "max-h-[420px] overflow-y-auto pr-1",
+                )}
+              >
                 {detail.episodes.map((item) => (
                   <button
                     key={item.epId}
@@ -194,6 +202,11 @@ export function SeasonPage() {
                   </button>
                 ))}
               </div>
+              {detail.mediaId ? (
+                <div className="pt-4">
+                  <BangumiReviews mediaId={detail.mediaId} />
+                </div>
+              ) : null}
             </>
           )}
         </div>

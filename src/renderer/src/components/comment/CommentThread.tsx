@@ -3,6 +3,7 @@ import { formatDisplayedError } from "@/lib/ipc-error";
 import { Link } from "react-router-dom";
 import type { BinaryImageFile, CommentItem } from "@shared/types";
 import { BiliEmoteText } from "@/components/comment/BiliEmoteText";
+import { CommentDialogButton } from "@/components/extras/VideoExtras";
 import { CommentActionBar } from "@/components/comment/CommentActionBar";
 import {
   countCommentTree,
@@ -526,6 +527,11 @@ export function CommentThread({
         <div className="relative pr-8">
           <CommentActionBar
             leading={<span>{formatCommentTime(item.ctime)}</span>}
+            afterReply={
+              nested ? (
+                <CommentDialogButton item={item} type={subjectType} />
+              ) : undefined
+            }
             liked={liked}
             hated={hated}
             likeCount={likeCount}

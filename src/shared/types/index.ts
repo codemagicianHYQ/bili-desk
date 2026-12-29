@@ -478,6 +478,10 @@ export interface CommentPicture {
 }
 
 export interface CommentItem {
+  /** 楼中楼对话链 id */
+  dialog?: string;
+  /** 动态评论 oid 可能超出安全整数 */
+  oidStr?: string;
   rpid: number;
   /** 评论 rpid 原始字符串，删除/点踩等接口优先用这个 */
   rpidStr?: string;
@@ -609,6 +613,7 @@ export interface SeasonEpisode {
 }
 
 export interface SeasonDetail {
+  mediaId?: number;
   kind: "bangumi" | "cheese";
   seasonId: number;
   title: string;
@@ -674,6 +679,8 @@ export interface SpaceShowcase {
   top: SpaceShowcaseVideo | null;
   masterpieces: SpaceShowcaseVideo[];
   likes: VideoItem[];
+  coins: VideoItem[];
+  notice: string;
 }
 
 export interface BangumiTimelineEpisode {
@@ -1409,6 +1416,7 @@ export interface SearchArticleItem {
 }
 
 export interface ArticleDetail {
+  collectionId?: number;
   id: number;
   title: string;
   summary: string;
@@ -1625,6 +1633,8 @@ export interface SpaceDynamicItem {
   vote?: DynamicVoteCard;
   /** 正文下方的抽奖卡片 */
   lottery?: DynamicLotteryCard;
+  /** 正文带互动抽奖 */
+  hasLottery?: boolean;
 }
 
 export type DynamicFeedType = "all" | "video" | "article";
@@ -2347,7 +2357,12 @@ export interface BiliDeskApi {
     getLiveDanmuInfo: (roomId: number) => Promise<LiveDanmuInfo>;
     getLiveDanmuHistory: (roomId: number) => Promise<LiveChatMessage[]>;
     getLiveEmotes: (roomId: number) => Promise<Record<string, string>>;
-    sendLiveDanmu: (roomId: number, message: string) => Promise<void>;
+    sendLiveDanmu: (
+      roomId: number,
+      message: string,
+      color?: number,
+    ) => Promise<void>;
+    extra: import("./extras").BiliExtraCall;
     getLiveRoomViewers: (roomId: number, uid?: number) => Promise<number>;
     getVideo: (bvid: string) => Promise<VideoDetail>;
     getRelatedVideos: (bvid: string) => Promise<VideoItem[]>;

@@ -30,6 +30,7 @@ export const IPC = {
   BILI_LIVE_DANMU_INFO: "bili:live-danmu-info",
   BILI_LIVE_DANMU_HISTORY: "bili:live-danmu-history",
   BILI_LIVE_EMOTES: "bili:live-emotes",
+  BILI_EXTRA: "bili:extra",
   BILI_LIVE_DANMU_SEND: "bili:live-danmu-send",
   BILI_LIVE_ROOM_VIEWERS: "bili:live-room-viewers",
   BILI_VIDEO: "bili:video",

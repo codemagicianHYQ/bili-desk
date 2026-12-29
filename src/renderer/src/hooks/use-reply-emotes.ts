@@ -31,6 +31,11 @@ async function loadReplyEmotePanel(): Promise<ReplyEmotePanel> {
   return loadingPromise;
 }
 
+export function invalidateReplyEmotes(): void {
+  cachedPanel = null;
+  cachedEmotes = null;
+}
+
 export function loadReplyEmotes(): Promise<Record<string, string>> {
   return loadReplyEmotePanel().then((panel) => panel.map);
 }

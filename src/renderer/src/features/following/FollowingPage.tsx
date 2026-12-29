@@ -14,6 +14,9 @@ import {
 import { useFollowingStore, type TagListCache } from "@/stores/following-store";
 import { UpGroupTree } from "@/components/taxonomy/UpGroupTree";
 import { Button } from "@/components/ui/button";
+import { UpRelationListPanel } from "@/features/up/UpRelationListPanel";
+import { useAppStore } from "@/stores/app-store";
+import { Repeat2 } from "lucide-react";
 import { SlidingTrack } from "@/components/ui/sliding-track";
 import {
   APP_OVERLAY_ZCLASS,
@@ -136,6 +139,8 @@ export function FollowingPage() {
 
   const [sidebarMode, setSidebarMode] = useState<SidebarMode>("bilibili");
   const [portraitOpen, setPortraitOpen] = useState(false);
+  const [relationsOpen, setRelationsOpen] = useState(false);
+  const me = useAppStore((s) => s.user);
   const [portraitFocus, setPortraitFocus] = useState<{
     mid: number;
     uname: string;
@@ -1001,6 +1006,26 @@ export function FollowingPage() {
               <span className="ml-2 text-foreground">{actionMessage}</span>
             )}
           </div>
+          {me && (
+            <button
+              type="button"
+              onClick={() => setRelationsOpen(true)}
+              className="flex h-7 shrink-0 items-center gap-1 rounded-md border border-border px-2 text-muted-foreground hover:text-foreground"
+            >
+              <Repeat2 className="h-3.5 w-3.5" />
+              互关 / 搜索
+            </button>
+          )}
+          {me && relationsOpen && (
+            <UpRelationListPanel
+              mid={me.mid}
+              type="followings"
+              ownerName={me.name}
+              initialMode="friends"
+              onClose={() => setRelationsOpen(false)}
+              onPrivacyBlocked={() => setRelationsOpen(false)}
+            />
+          )}
           <button
             type="button"
             onClick={() => setPortraitOpen((open) => !open)}

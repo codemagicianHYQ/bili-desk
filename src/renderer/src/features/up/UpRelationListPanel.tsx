@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
-import { X } from "lucide-react";
+import { Search, X } from "lucide-react";
+import { extra, Segmented } from "@/components/extras/kit";
+import { useAppStore } from "@/stores/app-store";
 import type { FollowingUp, UserRelationListType } from "@shared/types";
 import { BiliImage } from "@/components/ui/bili-image";
 import { Button } from "@/components/ui/button";
@@ -16,7 +18,10 @@ interface UpRelationListPanelProps {
   ownerName: string;
   onClose: () => void;
   onPrivacyBlocked: (message: string) => void;
+  initialMode?: RelationMode;
 }
+
+type RelationMode = "all" | "same" | "friends";
 
 function formatListError(err: unknown): string {
   return extractIpcErrorMessage(err) || "列表加载失败";
@@ -28,7 +33,19 @@ export function UpRelationListPanel({
   ownerName,
   onClose,
   onPrivacyBlocked,
+  initialMode = "all",
 }: UpRelationListPanelProps) {
+  const myMid = useAppStore((s) => s.user?.mid ?? 0);
+  const enhanced = type === "followings" && myMid > 0;
+  const [mode, setMode] = useState<RelationMode>(initialMode);
+  const [draft, setDraft] = useState("");
+  const [keyword, setKeyword] = useState("");
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setKeyword(draft.trim()), 350);
+    return () => window.clearTimeout(timer);
+  }, [draft]);
+
   const scrollRef = useRef<HTMLDivElement>(null);
   const loadSeqRef = useRef(0);
   const onCloseRef = useRef(onClose);
@@ -58,13 +75,21 @@ export function UpRelationListPanel({
       }
 
       try {
-        const result = await window.biliDesk.bili.getUserRelationList(
-          mid,
-          type,
-          nextPage,
-        );
+        const custom = mode !== "all" || keyword !== "";
+        const result = custom
+          ? await extra(
+              "relations",
+              mid,
+              mode === "all" ? "search" : mode,
+              keyword,
+              nextPage,
+            )
+          : await window.biliDesk.bili.getUserRelationList(mid, type, nextPage);
         if (seq !== loadSeqRef.current) return;
 
+        if (result.privacyBlocked && custom) {
+          throw new Error(result.message || "列表不可见");
+        }
         if (result.privacyBlocked) {
           onPrivacyBlockedRef.current(
             result.message ||
@@ -86,7 +111,7 @@ export function UpRelationListPanel({
       } catch (err) {
         if (seq !== loadSeqRef.current) return;
         const message = formatListError(err);
-        if (message.includes("隐私")) {
+        if (message.includes("隐私") && mode === "all" && !keyword) {
           onPrivacyBlockedRef.current(message);
           onCloseRef.current();
           return;
@@ -100,10 +125,13 @@ export function UpRelationListPanel({
         }
       }
     },
-    [mid, type],
+    [mid, type, mode, keyword],
   );
 
   useEffect(() => {
+    setUsers([]);
+    setHasMore(false);
+    scrollRef.current?.scrollTo(0, 0);
     void loadPage(1, false);
   }, [loadPage]);
 
@@ -154,7 +182,7 @@ export function UpRelationListPanel({
     >
       <div
         data-glass-panel
-        className="bili-glass flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-border bg-card/40 shadow-2xl"
+        className={cn(enhanced && "h-[640px]", "bili-glass flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-border bg-card/40 shadow-2xl")}
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-border px-5 py-4">
@@ -177,6 +205,38 @@ export function UpRelationListPanel({
             <X className="h-4 w-4" />
           </Button>
         </div>
+
+        {enhanced && (
+          <div className="flex flex-wrap items-center gap-3 px-5 pt-4">
+            <Segmented
+              value={mode}
+              onChange={(next) => {
+                setMode(next);
+                setDraft("");
+                setKeyword("");
+              }}
+              options={[
+                { id: "all", label: "全部关注" },
+                myMid === mid
+                  ? { id: "friends", label: "互相关注" }
+                  : { id: "same", label: "共同关注" },
+              ]}
+            />
+            {mode === "all" && (
+              <label className="flex h-9 min-w-40 flex-1 items-center gap-2 rounded-xl border border-border bg-background/50 px-3 transition-colors focus-within:border-primary/60">
+                <Search className="h-3.5 w-3.5 text-muted-foreground" />
+                <input
+                  value={draft}
+                  autoFocus={initialMode === "all" && myMid === mid}
+                  onChange={(e) => setDraft(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && setKeyword(draft.trim())}
+                  placeholder="搜索关注的用户"
+                  className="min-w-0 flex-1 bg-transparent text-sm outline-none"
+                />
+              </label>
+            )}
+          </div>
+        )}
 
         <div
           ref={scrollRef}
@@ -201,14 +261,20 @@ export function UpRelationListPanel({
             </div>
           ) : users.length === 0 ? (
             <p className="py-10 text-center text-sm text-muted-foreground">
-              暂无数据
+              {keyword
+                ? `没有找到「${keyword}」`
+                : mode === "same"
+                  ? "你们还没有共同关注的人"
+                  : mode === "friends"
+                    ? "还没有互相关注的人"
+                    : "暂无数据"}
             </p>
           ) : (
             <ul className="space-y-2">
               {users.map((user) => (
                 <li
                   key={user.mid}
-                  className="flex items-start gap-3 rounded-xl border border-border/70 bg-secondary/20 px-3 py-3"
+                  className="flex items-start gap-3 rounded-xl border border-border/70 bg-secondary/20 px-3 py-3 transition-colors hover:border-primary/30 hover:bg-secondary/40"
                 >
                   <Link
                     to={`/up/${user.mid}`}

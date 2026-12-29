@@ -39,6 +39,7 @@ import {
   setCookies,
 } from "../store/app-store";
 import { BILI_SPECIAL_FOLLOW_TAG_ID } from "@shared/types";
+import { createBiliExtras } from "./bili-extras";
 import {
   collectionInvalidReason,
   isInvalidCollectionItem,
@@ -1599,11 +1600,32 @@ class BiliApiService {
   }
 
   /** UP 主页的置顶、代表作与最近点赞；未设置或不公开时为空 */
+  get extras() {
+    return createBiliExtras({
+      client: this.client,
+      liveClient: this.liveClient,
+      formatError: formatBiliApiError,
+      image: (url) => this.normalizeBfsUrl(url),
+      cover: (url) => this.normalizeVideoCoverUrl(url),
+      poster: (url) => this.bangumiPoster(url),
+      hex: colorIntToHex,
+      decode: decodeXmlEntities,
+      video: (item) => this.normalizeVideo(item),
+      following: (item) => this.mapFollowingUser(item),
+      comment: (item) => this.normalizeCommentItem(item),
+      emotes: (value) => this.extractRichNodeEmotes(value),
+      noteSegments: (content) => this.parseNoteSegments(content),
+    });
+  }
+
   async getSpaceShowcase(mid: number): Promise<SpaceShowcase> {
-    const fetchData = async (path: string): Promise<unknown> => {
+    const fetchData = async (
+      path: string,
+      params: Record<string, number> = { vmid: mid },
+    ): Promise<unknown> => {
       try {
         const res = await this.client.get(path, {
-          params: { vmid: mid },
+          params,
           headers: { Referer: `https://space.bilibili.com/${mid}` },
           validateStatus: () => true,
         });
@@ -1612,10 +1634,12 @@ class BiliApiService {
         return null;
       }
     };
-    const [top, masterpieces, likes] = await Promise.all([
+    const [top, masterpieces, likes, coins, notice] = await Promise.all([
       fetchData("/x/space/top/arc"),
       fetchData("/x/space/masterpiece"),
       fetchData("/x/space/like/video"),
+      fetchData("/x/space/coin/video"),
+      fetchData("/x/space/notice", { mid }),
     ]);
     const toVideo = (item: Record<string, unknown>): VideoItem => ({
       ...this.normalizeVideo(item),
@@ -1630,6 +1654,10 @@ class BiliApiService {
         }));
     const likeList = (likes as Record<string, unknown> | null)?.list;
     return {
+      notice: typeof notice === "string" ? decodeXmlEntities(notice).trim() : "",
+      coins: this.asRecordArray(coins)
+        .filter((item) => item.bvid)
+        .map(toVideo),
       top: toShowcase(top ? [top] : [])[0] ?? null,
       masterpieces: toShowcase(masterpieces),
       likes: this.asRecordArray(likeList)
@@ -2337,7 +2365,11 @@ class BiliApiService {
     return map;
   }
 
-  async sendLiveDanmu(roomId: number, message: string): Promise<void> {
+  async sendLiveDanmu(
+    roomId: number,
+    message: string,
+    color?: number,
+  ): Promise<void> {
     const csrf = getCsrf();
     if (!csrf) throw new Error("请先登录后再发送弹幕");
     const msg = message.trim();
@@ -2347,7 +2379,11 @@ class BiliApiService {
     const body = new URLSearchParams({
       bubble: "0",
       msg,
-      color: "16777215",
+      color: String(
+        Number.isInteger(color) && color! >= 0 && color! <= 0xffffff
+          ? color
+          : 16777215,
+      ),
       mode: "1",
       room_type: "0",
       jumpfrom: "0",
@@ -4442,6 +4478,7 @@ class BiliApiService {
     return {
       kind,
       seasonId: Number(result.season_id) || (by === "season" ? id : 0),
+      mediaId: kind === "bangumi" ? Number(result.media_id) || undefined : undefined,
       title: String(result.title ?? result.season_title ?? "剧集"),
       cover: String(result.cover ?? "").replace(/^http:/, "https:"),
       evaluate: String(result.evaluate ?? result.subtitle ?? "").trim(),
@@ -5695,6 +5732,14 @@ class BiliApiService {
       mid: Number(item.mid) || Number(member.mid) || 0,
       root: Number(item.root) || 0,
       parent: Number(item.parent) || 0,
+      dialog:
+        Number(item.dialog) > 0
+          ? String(item.dialog_str ?? item.dialog)
+          : undefined,
+      oidStr:
+        item.oid_str && !Number.isSafeInteger(Number(item.oid))
+          ? String(item.oid_str)
+          : undefined,
       content: String(content.message ?? ""),
       mentions: this.extractCommentMentions(content),
       emotes: this.mergeEmoteMaps(
@@ -9653,10 +9698,27 @@ class BiliApiService {
         throw new Error("请求被 B 站安全策略拦截，请稍后重试");
       }
       if (res.data?.code === 0 && res.data?.data) {
-        return this.normalizeArticleDetail(
+        const detail = this.normalizeArticleDetail(
           res.data.data as Record<string, unknown>,
           cvid,
         );
+        if (!isLoggedIn()) return detail;
+        try {
+          const info = await this.client.get("/x/article/viewinfo", {
+            params: { id: cvid },
+            headers: { Referer: referer },
+            validateStatus: () => true,
+          });
+          const state = info.data?.code === 0 ? info.data?.data : null;
+          if (state) {
+            detail.liked = Number(state.like) === 1;
+            detail.favorited = Boolean(state.favorite);
+            detail.coined = Number(state.coin) > 0;
+          }
+        } catch {
+          // 状态获取失败不影响阅读
+        }
+        return detail;
       }
       lastError = formatBiliApiError(res.data, "专栏加载失败");
     }
@@ -9794,7 +9856,9 @@ class BiliApiService {
       pubTime: Number(data.publish_time ?? data.ctime) || 0,
       liked: likedRaw === true || Number(likedRaw) === 1,
       coined: Boolean(data.is_coin),
-      favorited: Boolean(data.in_list),
+      favorited: false,
+      collectionId:
+        Number((data.list as { id?: number } | null)?.id) || undefined,
       dynId: dynId || undefined,
       categoryName: String(category.name ?? "") || undefined,
     };
@@ -14887,6 +14951,18 @@ class BiliApiService {
       cvId,
       vote: attached.vote,
       lottery: attached.lottery,
+      hasLottery: [
+        (moduleDynamic?.desc as Record<string, unknown> | null)?.rich_text_nodes,
+        (
+          (major?.opus as Record<string, unknown> | null)?.summary as
+            | Record<string, unknown>
+            | null
+        )?.rich_text_nodes,
+      ].some((nodes) =>
+        this.asRecordArray(nodes).some(
+          (node) => node.type === "RICH_TEXT_NODE_TYPE_LOTTERY",
+        ),
+      ),
     };
 
     if (type.includes("FORWARD") || Boolean(major?.forward)) {

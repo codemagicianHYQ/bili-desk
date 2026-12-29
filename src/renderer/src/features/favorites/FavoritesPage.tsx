@@ -27,6 +27,7 @@ import { CategoryTree } from "@/components/taxonomy/CategoryTree";
 import { CreateFavFolderControl } from "@/components/favorites/CreateFavFolderControl";
 import { EditFavFolderDialog } from "@/components/favorites/EditFavFolderDialog";
 import { FavFolderGroupedNav } from "@/components/favorites/FavFolderGroupedNav";
+import { extra } from "@/components/extras/kit";
 import { FavMoveDialog } from "@/components/favorites/FavMoveDialog";
 import {
   LocalCategoryAssignDialog,
@@ -988,6 +989,35 @@ export function FavoritesPage() {
     [refreshFolderMeta, selectedFolder, selectedIds],
   );
 
+  const handleBatchCopy = async (
+    targetFolderId: number,
+    whole: boolean,
+  ) => {
+    if (!selectedFolder) return;
+    setBatchMoving(true);
+    setMoveError("");
+    setActionError("");
+    setFolderNotice("");
+    try {
+      const count = await extra(
+        "copyFavResources",
+        selectedFolder,
+        targetFolderId,
+        whole ? null : [...selectedIds],
+      );
+      const target = folders.find((f) => f.id === targetFolderId)?.title;
+      setFolderNotice(`已复制 ${count} 个内容到「${target ?? "目标收藏夹"}」`);
+      setSelectedIds(new Set());
+      setMoveOpen(false);
+    } catch (err) {
+      setMoveError(formatFolderError(err));
+    } finally {
+      useFavoritesStore.getState().clearFolderList(targetFolderId);
+      void refreshFolderMeta();
+      setBatchMoving(false);
+    }
+  };
+
   const batchBusy = batchRemoving || batchMoving;
 
   const toggleSelect = (id: number) => {
@@ -1853,7 +1883,7 @@ export function FavoritesPage() {
                         size="sm"
                         variant="outline"
                         className="gap-1"
-                        disabled={batchBusy || selectedIds.size === 0}
+                        disabled={batchBusy}
                         onClick={() => {
                           setMoveError("");
                           setMoveOpen(true);
@@ -1864,8 +1894,9 @@ export function FavoritesPage() {
                         ) : (
                           <FolderInput className="h-3.5 w-3.5" />
                         )}
-                        移动
-                        {selectedIds.size > 0 ? ` (${selectedIds.size})` : ""}
+                        {selectedIds.size > 0
+                          ? `移动 / 复制 (${selectedIds.size})`
+                          : "复制全部"}
                       </Button>
                     )}
                     <Button
@@ -2124,7 +2155,11 @@ export function FavoritesPage() {
           selectedCount={selectedIds.size}
           loading={batchMoving}
           error={moveError}
-          onConfirm={(targetId) => void handleBatchMove(targetId)}
+          onConfirm={(targetId, copy, whole) =>
+            void (copy
+              ? handleBatchCopy(targetId, whole)
+              : handleBatchMove(targetId))
+          }
           onClose={() => {
             if (!batchMoving) setMoveOpen(false);
           }}

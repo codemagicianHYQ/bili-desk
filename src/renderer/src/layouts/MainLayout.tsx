@@ -4,6 +4,7 @@ import { Sidebar } from "@/components/layout/Sidebar";
 import { TopBar } from "@/components/layout/TopBar";
 import { HomePage } from "@/features/home/HomePage";
 import { BangumiPanel } from "@/features/home/BangumiPanel";
+import { RegionPanel } from "@/features/home/RegionPanel";
 import { FavoritesPage } from "@/features/favorites/FavoritesPage";
 import { FollowingPage } from "@/features/following/FollowingPage";
 import { DynamicsPage } from "@/features/dynamics/DynamicsPage";
@@ -19,8 +20,6 @@ import { IntegrityPage } from "@/features/integrity/IntegrityPage";
 import { SettingsPage } from "@/features/settings/SettingsPage";
 import { MessagesPage } from "@/features/messages/MessagesPage";
 import { useNavigationStore } from "@/stores/navigation-store";
-import { useHomeSearchStore } from "@/stores/home-search-store";
-import { useHomeTabStore } from "@/stores/home-tab-store";
 import { cn } from "@/lib/utils";
 import { useAppShortcuts } from "@/hooks/use-app-shortcuts";
 
@@ -92,8 +91,6 @@ export function MainLayout() {
   const activeLiveRoomId = useNavigationStore(
     (state) => state.activeLiveRoomId,
   );
-  const searchQuery = useHomeSearchStore((state) => state.query);
-  const homeTab = useHomeTabStore((state) => state.tab);
   const locationRef = useRef(location);
   locationRef.current = location;
 
@@ -137,16 +134,7 @@ export function MainLayout() {
             ? { title: "视频", subtitle: "正在播放" }
             : path.startsWith("/live/")
               ? { title: "直播", subtitle: "应用内观看" }
-              : path === "/" && searchQuery
-                ? {
-                    title: `搜索「${searchQuery}」`,
-                    subtitle: "已过滤无关结果",
-                  }
-                : path === "/" && homeTab === "live"
-                  ? { title: "直播", subtitle: "推荐直播与关注开播" }
-                  : path === "/" && homeTab === "bangumi"
-                    ? { title: "番剧", subtitle: "新番时间表与索引" }
-                    : (titles[path] ?? { title: "BiliLoft" });
+              : (titles[path] ?? { title: "BiliLoft" });
 
   if (path === "/login") {
     return <Outlet />;
@@ -199,6 +187,7 @@ export function MainLayout() {
           <div className={pageLayer(isHome)} aria-hidden={!isHome}>
             <HomePage />
             <BangumiPanel />
+            <RegionPanel />
           </div>
           {(dynamicsKeepAlive || isDynamics) && (
             <div className={pageLayer(isDynamics)} aria-hidden={!isDynamics}>
