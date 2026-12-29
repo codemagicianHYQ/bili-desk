@@ -12,7 +12,7 @@ import {
   ChargeCoverBadge,
   useCoverChargeBadge,
 } from "@/components/video/charge-badge";
-import { BiliEmoteText } from "@/components/comment/BiliEmoteText";
+import { DynamicText } from "@/components/extras/LotteryPanel";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { RepostDialog } from "@/components/dynamic/RepostDialog";
 import { PublishDynamicDialog } from "@/components/dynamic/PublishDynamicDialog";
@@ -496,11 +496,7 @@ function DynamicCard({
           <>
             {item.text && (
               <p className="text-sm text-[#9499a0]">
-                <BiliEmoteText
-                  text={item.text}
-                  mentions={item.mentions}
-                  emotes={item.emotes}
-                />
+                <DynamicText item={item} />
               </p>
             )}
             <VideoDynamicBody item={item} />
@@ -512,11 +508,7 @@ function DynamicCard({
           <>
             {forwardText && (
               <p className="text-sm leading-relaxed text-[#e3e5e7]">
-                <BiliEmoteText
-                  text={forwardText}
-                  mentions={item.mentions}
-                  emotes={item.emotes}
-                />
+                <DynamicText item={item} text={forwardText} />
               </p>
             )}
             {item.orig ? (
@@ -536,11 +528,7 @@ function DynamicCard({
             )}
             {item.text && item.text !== "动态" && (
               <p className="text-sm leading-relaxed text-[#e3e5e7]">
-                <BiliEmoteText
-                  text={item.text}
-                  mentions={item.mentions}
-                  emotes={item.emotes}
-                />
+                <DynamicText item={item} />
               </p>
             )}
             {images.length > 0 && (

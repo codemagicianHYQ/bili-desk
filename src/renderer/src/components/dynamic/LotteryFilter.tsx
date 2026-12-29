@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { CalendarClock, Gift, Loader2, MessageSquareHeart, Zap } from "lucide-react";
 import type { DynamicLotteryKind, SpaceDynamicItem } from "@shared/types";
 import { lotteryKindOf } from "@shared/utils/dynamic-lottery";
@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { formatDisplayedError } from "@/lib/ipc-error";
 import { dynamicsTabCache } from "@/lib/session-data-cache";
 import { cn, formatPubdate } from "@/lib/utils";
+import { useAppStore } from "@/stores/app-store";
 import { useDynamicsUpdateStore } from "@/stores/dynamics-update-store";
 
 export type LotteryFilterValue = "all" | DynamicLotteryKind;
@@ -113,9 +114,12 @@ export function LotteryFilterBar({
   );
 }
 
-/** 每轮最多翻的页数，之后由用户决定是否继续 */
-const PAGES_PER_ROUND = 10;
 const PAGE_GAP_MS = 400;
+/** 提前多少像素开始查找 */
+const PRELOAD_PX = 600;
+/** 连续这么多页都没有匹配时暂停，避免冷门分类无限请求 */
+const MAX_EMPTY_PAGES = 50;
+const MAX_ITEMS = 300;
 
 interface ScanState {
   items: SpaceDynamicItem[];
@@ -136,12 +140,29 @@ const EMPTY: ScanState = {
 export const lotteryCacheKey = (hostMid: number) =>
   hostMid ? `lottery:${hostMid}` : "lottery";
 
-export function useLotteryScan(enabled: boolean, hostMid: number) {
+const matches = (item: SpaceDynamicItem, filter: LotteryFilterValue) => {
+  const kind = lotteryKindOf(item);
+  return Boolean(kind) && (filter === "all" || kind === filter);
+};
+
+export function useLotteryScan(
+  enabled: boolean,
+  hostMid: number,
+  filter: LotteryFilterValue,
+  active: boolean,
+  scrollRef: RefObject<HTMLDivElement | null>,
+  sentinelRef: RefObject<HTMLDivElement | null>,
+) {
   const [state, setState] = useState<ScanState>(EMPTY);
   const [scanning, setScanning] = useState(false);
+  const [paused, setPaused] = useState(false);
   const [error, setError] = useState("");
   const stateRef = useRef<ScanState>(EMPTY);
   const runRef = useRef(0);
+  const busyRef = useRef(false);
+  const emptyRef = useRef(0);
+  const live = useRef({ filter, active });
+  live.current = { filter, active };
 
   const commit = useCallback(
     (next: ScanState) => {
@@ -157,19 +178,40 @@ export function useLotteryScan(enabled: boolean, hostMid: number) {
     [hostMid],
   );
 
+  const nearEnd = useCallback(() => {
+    const root = scrollRef.current;
+    const mark = sentinelRef.current;
+    if (!live.current.active || !root || !mark || !root.clientHeight) return false;
+    return (
+      mark.getBoundingClientRect().top - root.getBoundingClientRect().bottom <
+      PRELOAD_PX
+    );
+  }, [scrollRef, sentinelRef]);
+
+  /** 只要列表底部接近视口就继续往后翻 */
   const scan = useCallback(
     async (reset = false) => {
+      if (busyRef.current && !reset) return;
       const run = ++runRef.current;
+      busyRef.current = true;
       if (reset) {
         dynamicsTabCache.delete(lotteryCacheKey(hostMid));
         commit(EMPTY);
+        emptyRef.current = 0;
       }
       setScanning(true);
+      setPaused(false);
       setError("");
       try {
-        for (let i = 0; i < PAGES_PER_ROUND; i++) {
+        let first = reset;
+        while (first || nearEnd()) {
+          first = false;
           const prev = stateRef.current;
           if (!prev.hasMore) break;
+          if (emptyRef.current >= MAX_EMPTY_PAGES) {
+            setPaused(true);
+            break;
+          }
           const page = await window.biliDesk.bili.getFollowDynamics(
             prev.offset,
             "all",
@@ -183,41 +225,59 @@ export function useLotteryScan(enabled: boolean, hostMid: number) {
           }
           const now = stateRef.current;
           const seen = new Set(now.items.map((item) => item.id));
+          const myMid = useAppStore.getState().user?.mid;
           const found = page.items.filter(
-            (item) => !seen.has(item.id) && lotteryKindOf(item),
+            (item) =>
+              !seen.has(item.id) &&
+              // 自己转发的抽奖已经参与过
+              !(myMid && item.kind === "forward" && item.authorMid === myMid) &&
+              lotteryKindOf(item),
           );
+          const items = [...now.items, ...found];
+          emptyRef.current = found.some((item) =>
+            matches(item, live.current.filter),
+          )
+            ? 0
+            : emptyRef.current + 1;
           commit({
-            items: [...now.items, ...found],
+            items,
             offset: page.offset,
-            hasMore: page.hasMore && Boolean(page.offset),
+            hasMore:
+              page.hasMore &&
+              Boolean(page.offset) &&
+              page.offset !== prev.offset &&
+              items.length < MAX_ITEMS,
             scanned: now.scanned + page.items.length,
             oldest: page.items.at(-1)?.pubTime || now.oldest,
           });
-          if (i < PAGES_PER_ROUND - 1 && page.hasMore) {
-            await new Promise((r) => setTimeout(r, PAGE_GAP_MS));
-            if (run !== runRef.current) return;
-          }
+          await new Promise((r) => setTimeout(r, PAGE_GAP_MS));
+          if (run !== runRef.current) return;
         }
       } catch (err) {
         if (run === runRef.current) {
           setError(formatDisplayedError(err, undefined, "加载失败"));
         }
       } finally {
-        if (run === runRef.current) setScanning(false);
+        if (run === runRef.current) {
+          busyRef.current = false;
+          setScanning(false);
+        }
       }
     },
-    [commit, hostMid],
+    [commit, hostMid, nearEnd],
   );
 
-  const stop = useCallback(() => {
-    runRef.current += 1;
-    setScanning(false);
-  }, []);
+  const resume = useCallback(() => {
+    emptyRef.current = 0;
+    void scan();
+  }, [scan]);
 
   useEffect(() => {
     if (!enabled) return;
     const cached = dynamicsTabCache.get(lotteryCacheKey(hostMid));
+    emptyRef.current = 0;
     setError("");
+    setPaused(false);
     setScanning(false);
     if (cached) {
       const restored = {
@@ -232,8 +292,41 @@ export function useLotteryScan(enabled: boolean, hostMid: number) {
     }
     return () => {
       runRef.current += 1;
+      busyRef.current = false;
     };
   }, [enabled, hostMid, scan]);
+
+  useEffect(() => {
+    emptyRef.current = 0;
+    setPaused(false);
+  }, [filter]);
+
+  const shown = state.items.filter((item) => matches(item, filter));
+  const count = shown.length;
+
+  useEffect(() => {
+    if (!enabled || !active || scanning || paused || error || !state.hasMore) return;
+    const root = scrollRef.current;
+    const mark = sentinelRef.current;
+    if (!root || !mark) return;
+    const check = () => {
+      if (nearEnd()) void scan();
+    };
+    const observer = new IntersectionObserver(check, {
+      root,
+      rootMargin: `${PRELOAD_PX}px`,
+    });
+    observer.observe(mark);
+    const resize = new ResizeObserver(check);
+    resize.observe(root);
+    if (root.firstElementChild) resize.observe(root.firstElementChild);
+    root.addEventListener("scroll", check, { passive: true });
+    return () => {
+      observer.disconnect();
+      resize.disconnect();
+      root.removeEventListener("scroll", check);
+    };
+  }, [enabled, active, scanning, paused, error, state.hasMore, count, filter, nearEnd, scan, scrollRef, sentinelRef]);
 
   const remove = (drop: (item: SpaceDynamicItem) => boolean) =>
     commit({
@@ -241,51 +334,41 @@ export function useLotteryScan(enabled: boolean, hostMid: number) {
       items: stateRef.current.items.filter((item) => !drop(item)),
     });
 
-  return { ...state, scanning, error, scan, stop, remove };
+  return { ...state, shown, scanning, paused, error, scan, resume, remove };
 }
 
 export function LotteryScanStatus({
   scan,
-  empty,
 }: {
   scan: ReturnType<typeof useLotteryScan>;
-  empty: boolean;
 }) {
   const progress = `已查找 ${scan.scanned} 条动态${
     scan.oldest ? `，最早到 ${formatPubdate(scan.oldest)}` : ""
   }`;
+  const stopped = Boolean(scan.error) || scan.paused;
+  const none = scan.shown.length === 0;
   return (
-    <div className="flex flex-col items-center gap-3 py-8 text-center text-sm text-muted-foreground">
-      {scan.scanning ? (
+    <div className="flex flex-col items-center gap-2 py-8 text-center text-sm text-muted-foreground">
+      {scan.error ? (
+        <p className="text-red-400">{scan.error}</p>
+      ) : scan.paused ? (
+        <p className="flex items-center gap-2 text-foreground">
+          <Gift className="h-4 w-4 text-muted-foreground" />
+          最近这一大段动态里没有找到这类抽奖
+        </p>
+      ) : scan.hasMore ? (
         <p className="flex items-center gap-2">
           <Loader2 className="h-4 w-4 animate-spin text-primary" />
-          正在查找抽奖，{progress}
+          正在查找更多抽奖...
         </p>
       ) : (
-        <>
-          {empty && !scan.error && (
-            <p className="flex items-center gap-2 text-foreground">
-              <Gift className="h-4 w-4 text-muted-foreground" />
-              这段时间里没有找到这类抽奖
-            </p>
-          )}
-          {scan.error && <p className="text-red-400">{scan.error}</p>}
-          <p className="text-xs">
-            {progress}
-            {!scan.hasMore && "，已经到底啦"}
-          </p>
-        </>
+        <p>{none ? "没有找到这类抽奖" : "已经到底啦"}</p>
       )}
-      {scan.scanning ? (
-        <Button size="sm" variant="ghost" onClick={scan.stop}>
-          停止
+      {scan.scanned > 0 && <p className="text-xs">{progress}</p>}
+      {stopped && (
+        <Button size="sm" variant="outline" className="mt-1" onClick={scan.resume}>
+          {scan.error ? "重试" : "继续往前找"}
         </Button>
-      ) : (
-        scan.hasMore && (
-          <Button size="sm" variant="outline" onClick={() => void scan.scan()}>
-            {scan.error ? "重试" : "继续往前找"}
-          </Button>
-        )
       )}
     </div>
   );

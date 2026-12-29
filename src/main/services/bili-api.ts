@@ -1624,6 +1624,11 @@ class BiliApiService {
       comment: (item) => this.normalizeCommentItem(item),
       emotes: (value) => this.extractRichNodeEmotes(value),
       noteSegments: (content) => this.parseNoteSegments(content),
+      myMid: () => (isLoggedIn() ? this.currentMid() || 0 : 0),
+      follow: (mid) => this.modifyFollow(mid, true),
+      repost: async (id, mentions) => {
+        await this.repostDynamic(id, "", mentions);
+      },
     });
   }
 
@@ -1663,7 +1668,8 @@ class BiliApiService {
         }));
     const likeList = (likes as Record<string, unknown> | null)?.list;
     return {
-      notice: typeof notice === "string" ? decodeXmlEntities(notice).trim() : "",
+      notice:
+        typeof notice === "string" ? decodeXmlEntities(notice).trim() : "",
       coins: this.asRecordArray(coins)
         .filter((item) => item.bvid)
         .map(toVideo),
@@ -4487,7 +4493,8 @@ class BiliApiService {
     return {
       kind,
       seasonId: Number(result.season_id) || (by === "season" ? id : 0),
-      mediaId: kind === "bangumi" ? Number(result.media_id) || undefined : undefined,
+      mediaId:
+        kind === "bangumi" ? Number(result.media_id) || undefined : undefined,
       title: String(result.title ?? result.season_title ?? "剧集"),
       cover: String(result.cover ?? "").replace(/^http:/, "https:"),
       evaluate: String(result.evaluate ?? result.subtitle ?? "").trim(),
@@ -11592,10 +11599,12 @@ class BiliApiService {
       const prize = this.asPlainRecord(reserve.desc3);
       const url = this.pickDynText(prize?.jump_url);
       const prizeText = this.pickDynText(prize?.text);
-      if (!/lottery/.test(url) && !/有奖|抽奖/.test(prizeText)) return undefined;
+      if (!/lottery/.test(url) && !/有奖|抽奖/.test(prizeText))
+        return undefined;
       const rawButton = this.asPlainRecord(reserve.button);
       const ended =
         Number(this.asPlainRecord(rawButton?.uncheck)?.disable) === 1;
+      const reserved = Number(rawButton?.status) === 2;
       return {
         kind: "reserve",
         ...lotteryRef(url),
@@ -11606,7 +11615,7 @@ class BiliApiService {
             .filter(Boolean)
             .join(" · ") || undefined,
         prize: prizeText || undefined,
-        buttonText: ended ? "已结束" : "查看",
+        buttonText: ended ? "已结束" : reserved ? "已预约" : "预约",
         disabled: ended,
         jumpUrl: this.normalizeHttpUrl(url),
       };
@@ -12079,6 +12088,7 @@ class BiliApiService {
 
   private async postCreateDyn(
     dynReq: Record<string, unknown>,
+    repostId?: string,
   ): Promise<CreatedDynamic> {
     const csrf = getCsrf();
     if (!csrf) throw new Error("请先登录后再发布动态");
@@ -12091,9 +12101,11 @@ class BiliApiService {
           },
           ...dynReq,
         },
+        // 网页端的转发来源必须放在 dyn_req 外层
+        ...(repostId ? { web_repost_src: { dyn_id_str: repostId } } : {}),
       },
       {
-        params: { csrf },
+        params: repostId ? { csrf, platform: "web" } : { csrf },
         headers: {
           "Content-Type": "application/json",
           Referer: "https://t.bilibili.com/",
@@ -12510,18 +12522,28 @@ class BiliApiService {
     }
   }
 
-  async repostDynamic(dynId: string, text = ""): Promise<CreatedDynamic> {
+  async repostDynamic(
+    dynId: string,
+    text = "",
+    mentions: Array<{ mid: number; name: string }> = [],
+  ): Promise<CreatedDynamic> {
     const id = String(dynId || "").trim();
     if (!id) throw new Error("动态 ID 无效");
     const content = text.trim();
     if (content.length > 1000) throw new Error("转发内容最多 1000 字");
-    return this.postCreateDyn({
-      content: {
-        contents: content ? [{ raw_text: content, type: 1, biz_id: "" }] : [],
+    const contents = mentions.flatMap((m) => [
+      { raw_text: `@${m.name}`, type: 2, biz_id: String(m.mid) },
+      { raw_text: " ", type: 1, biz_id: "" },
+    ]);
+    if (content) contents.push({ raw_text: content, type: 1, biz_id: "" });
+    return this.postCreateDyn(
+      {
+        content: { contents },
+        scene: 4,
+        attach_card: null,
       },
-      scene: 4,
-      repost_src: { dyn_id_str: id },
-    });
+      id,
+    );
   }
 
   async getHotSearch(): Promise<HotSearchItem[]> {
@@ -14966,6 +14988,17 @@ class BiliApiService {
     });
     const collectedImages = this.collectDynamicImages(moduleDynamic, major);
     const attached = this.extractDynamicAttach(moduleDynamic);
+    const lotteryNode = [
+      (moduleDynamic?.desc as Record<string, unknown> | null)?.rich_text_nodes,
+      (
+        (major?.opus as Record<string, unknown> | null)?.summary as Record<
+          string,
+          unknown
+        > | null
+      )?.rich_text_nodes,
+    ]
+      .flatMap((nodes) => this.asRecordArray(nodes))
+      .find((node) => node.type === "RICH_TEXT_NODE_TYPE_LOTTERY");
 
     const base = {
       id,
@@ -14990,18 +15023,10 @@ class BiliApiService {
       cvId,
       vote: attached.vote,
       lottery: attached.lottery,
-      hasLottery: [
-        (moduleDynamic?.desc as Record<string, unknown> | null)?.rich_text_nodes,
-        (
-          (major?.opus as Record<string, unknown> | null)?.summary as
-            | Record<string, unknown>
-            | null
-        )?.rich_text_nodes,
-      ].some((nodes) =>
-        this.asRecordArray(nodes).some(
-          (node) => node.type === "RICH_TEXT_NODE_TYPE_LOTTERY",
-        ),
-      ),
+      hasLottery: Boolean(lotteryNode),
+      lotteryText: lotteryNode
+        ? this.extractRichTextNode(lotteryNode) || "互动抽奖"
+        : undefined,
     };
 
     if (type.includes("FORWARD") || Boolean(major?.forward)) {

@@ -12,6 +12,7 @@ import type {
   ExtraPage,
   ExtraUser,
   LiveRankItem,
+  LotteryDetail,
   LyricLine,
   MedalBadge,
   NoteSummary,
@@ -36,6 +37,9 @@ export interface ExtrasDeps {
   comment: (item: Raw) => CommentItem | null;
   emotes: (value: unknown) => Record<string, string> | undefined;
   noteSegments: (content: unknown) => ArchiveNoteSegment[];
+  myMid: () => number;
+  follow: (mid: number) => Promise<void>;
+  repost: (id: string, mentions: Array<{ mid: number; name: string }>) => Promise<void>;
 }
 
 const AUDIO_BASE = "https://www.bilibili.com/audio/music-service-c/web";
@@ -206,6 +210,120 @@ export function createBiliExtras(d: ExtrasDeps): BiliExtrasApi {
     fixed: (num(p.attr) & 4) === 0,
   });
 
+  const postJson = async (url: string, data: unknown, fallback: string) =>
+    unwrap(
+      await raw({
+        url,
+        method: "POST",
+        params: { csrf: requireCsrf() },
+        data,
+        headers: {
+          "Content-Type": "application/json",
+          Referer: "https://t.bilibili.com/",
+          Origin: "https://t.bilibili.com",
+        },
+      }),
+      fallback,
+    );
+
+  const reserveInfo = async (id: string): Promise<Raw> => {
+    const data = await get(
+      "/x/activity/up/reserve/relation/info",
+      { ids: id },
+      "预约信息加载失败",
+    );
+    return data.list?.[id];
+  };
+
+  const setReserve = (info: Raw, on: boolean) =>
+    postJson(
+      "/x/dynamic/feed/reserve/click",
+      {
+        card_type: "reserve",
+        reserve_id: num(info.sid),
+        dynamic_id_str: str(info.dynamicId),
+        cur_btn_status: on ? 1 : 2,
+        reserve_total: num(info.total),
+      },
+      on ? "预约失败" : "取消预约失败",
+    );
+
+  const loadLottery = async (
+    id: string,
+    type: number,
+  ): Promise<LotteryDetail | null> => {
+    const body = await raw({
+      url: "https://api.vc.bilibili.com/lottery_svr/v1/lottery_svr/lottery_notice",
+      params: { business_id: id, business_type: type },
+    });
+    const data = body.data;
+    if (Number(body.code) !== 0 || !data?.lottery_id) return null;
+    const tiers = [
+      ["first", "一等奖"],
+      ["second", "二等奖"],
+      ["third", "三等奖"],
+    ];
+    const code = num(data.status);
+    const senderMid = num(data.sender_uid);
+    const needFollow = num(data.lottery_feed_limit) === 1;
+    const followed = Boolean(data.followed);
+    const reposted = Boolean(data.reposted);
+    const reserve =
+      type === 10 ? await reserveInfo(id).catch(() => null) : null;
+    const level = data.exclusive_level;
+    return {
+      status:
+        code === 0
+          ? "open"
+          : code === 1
+            ? "drawing"
+            : code === 2
+              ? "drawn"
+              : "invalid",
+      drawn: code === 2,
+      senderMid,
+      own: senderMid > 0 && senderMid === d.myMid(),
+      needFollow,
+      followed,
+      reposted,
+      charged: Boolean(data.has_charge_right),
+      chargeLevel: str(level?.upower_level_str || level?.upower_title),
+      chargeUrl:
+        str(level?.upower_open_url) ||
+        `https://www.bilibili.com/h5/upower/index?mid=${senderMid}&lotteryId=${num(data.lottery_id)}&businessId=${id}&prePage=lotteryDetail`,
+      reserveTitle: str(reserve?.name),
+      drawTime: num(data.lottery_time),
+      participants: num(data.participants),
+      // participated 只对充电抽奖有效
+      participated:
+        type === 12
+          ? Boolean(data.participated)
+          : type === 10
+            ? num(reserve?.isFollow) > 0
+            : reposted && (!needFollow || followed),
+      atCount: num(data.lottery_at_num),
+      prizes: tiers
+        .filter(([k]) => num(data[`${k}_prize`]) > 0)
+        .map(([k, label]) => ({
+          label,
+          name: str(data[`${k}_prize_cmt`]) || "奖品",
+          count: num(data[`${k}_prize`]),
+          image: img(data[`${k}_prize_pic`]),
+          winners: arr(data.lottery_result?.[`${k}_prize_result`]).map((w) =>
+            user(w.uid, w.name, w.face),
+          ),
+        })),
+    };
+  };
+
+  const requireLottery = async (id: string, type: number) => {
+    requireCsrf();
+    if (!/^\d+$/.test(id)) throw new Error("抽奖 ID 无效");
+    const detail = await loadLottery(id, type);
+    if (!detail) throw new Error("抽奖不存在或已失效");
+    return detail;
+  };
+
   return {
     async dynamicInteractions(id, kind, cursor) {
       const forward = kind === "forward";
@@ -239,36 +357,51 @@ export function createBiliExtras(d: ExtrasDeps): BiliExtrasApi {
       };
     },
 
-    async lotteryDetail(id, businessType = 1) {
-      const body = await raw({
-        url: "https://api.vc.bilibili.com/lottery_svr/v1/lottery_svr/lottery_notice",
-        params: { business_id: id, business_type: businessType },
-      });
-      const data = body.data;
-      if (Number(body.code) !== 0 || !data?.lottery_id) return null;
-      const tiers = [
-        ["first", "一等奖"],
-        ["second", "二等奖"],
-        ["third", "三等奖"],
-      ];
-      return {
-        drawn: num(data.status) === 2,
-        drawTime: num(data.lottery_time),
-        participants: num(data.participants),
-        participated: Boolean(data.participated),
-        atCount: num(data.lottery_at_num),
-        prizes: tiers
-          .filter(([k]) => num(data[`${k}_prize`]) > 0)
-          .map(([k, label]) => ({
-            label,
-            name: str(data[`${k}_prize_cmt`]) || "奖品",
-            count: num(data[`${k}_prize`]),
-            image: img(data[`${k}_prize_pic`]),
-            winners: arr(data.lottery_result?.[`${k}_prize_result`]).map((w) =>
-              user(w.uid, w.name, w.face),
-            ),
-          })),
-      };
+    lotteryDetail: (id, businessType = 1) => loadLottery(id, businessType),
+
+    async joinLottery(id, businessType, mentions = []) {
+      const detail = await requireLottery(id, businessType);
+      if (detail.participated) return detail;
+      if (detail.own) throw new Error("不能参加自己发起的抽奖");
+      if (detail.status !== "open" || detail.drawTime * 1000 <= Date.now()) {
+        throw new Error("抽奖已截止");
+      }
+      const done = { ...detail, participated: true };
+      if (businessType === 10) {
+        const info = await reserveInfo(id);
+        if (!info) throw new Error("预约不存在或已结束");
+        if (!num(info.isFollow)) await setReserve(info, true);
+        return done;
+      }
+      if (businessType === 12) {
+        if (!detail.charged) throw new Error("需要先开通对应档位的充电");
+        if (!detail.followed) await d.follow(detail.senderMid);
+        await postJson(
+          "/x/dynamic/feed/attach/click",
+          { cur_btn_status: 1, dynamic_id_str: id, attach_card_type: 20 },
+          "参与抽奖失败",
+        );
+        return { ...done, followed: true };
+      }
+      if (businessType !== 1) throw new Error("暂不支持这类抽奖");
+      const picked = [...new Map(mentions.map((m) => [m.mid, m])).values()];
+      if (!detail.reposted && picked.length < detail.atCount) {
+        throw new Error(`需要 @ ${detail.atCount} 位好友`);
+      }
+      if (detail.needFollow && !detail.followed) {
+        await d.follow(detail.senderMid);
+        done.followed = true;
+      }
+      if (!detail.reposted) await d.repost(id, picked);
+      return { ...done, reposted: true };
+    },
+
+    async cancelLotteryReserve(id) {
+      const detail = await requireLottery(id, 10);
+      const info = await reserveInfo(id);
+      if (!info) throw new Error("预约不存在或已结束");
+      if (num(info.isFollow)) await setReserve(info, false);
+      return { ...detail, participated: false };
     },
 
     async relations(mid, mode, keyword, page) {

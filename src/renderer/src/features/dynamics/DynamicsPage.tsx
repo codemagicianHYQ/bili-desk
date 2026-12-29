@@ -8,6 +8,7 @@ import type {
   SpaceDynamicItem,
 } from "@shared/types";
 import { DynamicFeedCard } from "@/components/dynamic/DynamicFeedCard";
+import { DynamicMasonry } from "@/components/dynamic/DynamicMasonry";
 import { DynamicsUpBar } from "@/components/dynamic/DynamicsUpBar";
 import { useDynamicsUpdateStore } from "@/stores/dynamics-update-store";
 import { PublishDynamicDialog } from "@/components/dynamic/PublishDynamicDialog";
@@ -22,7 +23,6 @@ import {
   type DynamicsTabCache,
 } from "@/lib/session-data-cache";
 import { ArrowUp, Columns2, Gift, Loader2, Square } from "lucide-react";
-import { lotteryKindOf } from "@shared/utils/dynamic-lottery";
 import {
   LotteryFilterBar,
   LotteryScanStatus,
@@ -176,16 +176,17 @@ export function DynamicsPage() {
   itemsRef.current = items;
 
   const isLottery = tab === "lottery";
-  const [lotteryFilter, setLotteryFilter] =
-    useState<LotteryFilterValue>("all");
-  const lottery = useLotteryScan(isLottery && Boolean(user?.isLogin), hostMid);
+  const [lotteryFilter, setLotteryFilter] = useState<LotteryFilterValue>("all");
+  const lottery = useLotteryScan(
+    isLottery && Boolean(user?.isLogin),
+    hostMid,
+    lotteryFilter,
+    isActive,
+    scrollRef,
+    sentinelRef,
+  );
   const scanLottery = lottery.scan;
-  const shown =
-    !isLottery
-      ? items
-      : lotteryFilter === "all"
-        ? lottery.items
-        : lottery.items.filter((item) => lotteryKindOf(item) === lotteryFilter);
+  const shown = isLottery ? lottery.shown : items;
 
   const load = useCallback(
     async (nextTab: UiTab, append: boolean) => {
@@ -426,7 +427,7 @@ export function DynamicsPage() {
     );
     observer.observe(target);
     return () => observer.disconnect();
-  }, [hasMore, load, loading, loadingMore, tab]);
+  }, [hasMore, load, loading, loadingMore, tab, columns]);
 
   if (!user?.isLogin) {
     return (
@@ -593,7 +594,9 @@ export function DynamicsPage() {
               </div>
             )}
             {isLottery && shown.length === 0 ? (
-              <LotteryScanStatus scan={lottery} empty />
+              <div ref={sentinelRef}>
+                <LotteryScanStatus scan={lottery} />
+              </div>
             ) : !isLottery && loading && items.length === 0 ? (
               <p className="flex items-center justify-center py-16 text-sm text-muted-foreground">
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -616,75 +619,56 @@ export function DynamicsPage() {
               </p>
             ) : (
               <>
-                <div
-                  className={cn(
-                    columns === 2
-                      ? "grid grid-cols-2 items-start gap-4"
-                      : "space-y-4",
+                <DynamicMasonry
+                  key={`${tab}:${hostMid}:${isLottery ? lotteryFilter : ""}`}
+                  items={shown}
+                  columns={columns}
+                  scrollRef={scrollRef}
+                  sentinelRef={sentinelRef}
+                  render={(item) => (
+                    <DynamicFeedCard
+                      key={item.id}
+                      item={item}
+                      showLotteryTag={isLottery}
+                      onRemoved={(id) => {
+                        if (isLottery) lottery.remove((e) => e.id === id);
+                        setItems((prev) =>
+                          prev.filter((entry) => entry.id !== id),
+                        );
+                        rewriteDynamicsCache((list) =>
+                          list.filter((entry) => entry.id !== id),
+                        );
+                      }}
+                      onUnfollowed={(mid) => {
+                        if (isLottery) {
+                          lottery.remove((e) => e.authorMid === mid);
+                        }
+                        setUps((prev) => prev.filter((up) => up.mid !== mid));
+                        if (mid === hostMid) selectHost(0);
+                        setItems((prev) =>
+                          prev.filter((entry) => entry.authorMid !== mid),
+                        );
+                        rewriteDynamicsCache((list) =>
+                          list.filter((entry) => entry.authorMid !== mid),
+                        );
+                      }}
+                    />
                   )}
-                >
-                  {(columns === 2
-                    ? [
-                        shown.filter((_, index) => index % 2 === 0),
-                        shown.filter((_, index) => index % 2 === 1),
-                      ]
-                    : [shown]
-                  ).map((columnItems, columnIndex) => (
-                    <div
-                      key={columnIndex}
-                      className={cn(
-                        columns === 2 && "flex min-w-0 flex-col gap-4",
-                      )}
-                    >
-                      {columnItems.map((item) => (
-                        <DynamicFeedCard
-                          key={item.id}
-                          item={item}
-                          showLotteryTag={isLottery}
-                          onRemoved={(id) => {
-                            if (isLottery) lottery.remove((e) => e.id === id);
-                            setItems((prev) =>
-                              prev.filter((entry) => entry.id !== id),
-                            );
-                            rewriteDynamicsCache((list) =>
-                              list.filter((entry) => entry.id !== id),
-                            );
-                          }}
-                          onUnfollowed={(mid) => {
-                            if (isLottery) {
-                              lottery.remove((e) => e.authorMid === mid);
-                            }
-                            setUps((prev) =>
-                              prev.filter((up) => up.mid !== mid),
-                            );
-                            if (mid === hostMid) selectHost(0);
-                            setItems((prev) =>
-                              prev.filter((entry) => entry.authorMid !== mid),
-                            );
-                            rewriteDynamicsCache((list) =>
-                              list.filter((entry) => entry.authorMid !== mid),
-                            );
-                          }}
-                        />
-                      ))}
-                    </div>
-                  ))}
-                </div>
+                />
                 {isLottery ? (
-                  <LotteryScanStatus scan={lottery} empty={false} />
+                  <LotteryScanStatus scan={lottery} />
                 ) : (
-                <div
-                  ref={sentinelRef}
-                  className="py-4 text-center text-sm text-muted-foreground"
-                >
-                  {loadingMore
-                    ? "加载更多..."
-                    : hasMore
-                      ? "继续下滑加载更多"
-                      : "已经到底啦"}
-                </div>
+                  <div className="py-4 text-center text-sm text-muted-foreground">
+                    {loadingMore
+                      ? "加载更多..."
+                      : hasMore
+                        ? "继续下滑加载更多"
+                        : "已经到底啦"}
+                  </div>
                 )}
-                {!isLottery && error && <p className="text-sm text-red-400">{error}</p>}
+                {!isLottery && error && (
+                  <p className="text-sm text-red-400">{error}</p>
+                )}
               </>
             )}
           </div>

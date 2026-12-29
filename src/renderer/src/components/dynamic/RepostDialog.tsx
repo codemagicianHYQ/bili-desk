@@ -4,6 +4,7 @@ import {
   OverlayPortal,
   APP_OVERLAY_ZCLASS,
 } from "@/components/ui/overlay-portal";
+import { refreshLottery } from "@/components/extras/LotteryPanel";
 import { extractIpcErrorMessage } from "@/lib/ipc-error";
 import { cn } from "@/lib/utils";
 
@@ -32,6 +33,7 @@ export function RepostDialog({
     setError("");
     try {
       await window.biliDesk.bili.repostDynamic(dynId, text);
+      refreshLottery(dynId);
       setText("");
       onDone?.();
       onClose();

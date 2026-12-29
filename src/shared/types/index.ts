@@ -1642,6 +1642,8 @@ export interface SpaceDynamicItem {
   lottery?: DynamicLotteryCard;
   /** 正文带互动抽奖 */
   hasLottery?: boolean;
+  /** 正文中互动抽奖入口的文字 */
+  lotteryText?: string;
   /** 视频简介，用于识别抽奖 */
   videoDesc?: string;
 }

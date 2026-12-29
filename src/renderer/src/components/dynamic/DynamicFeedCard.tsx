@@ -1,4 +1,5 @@
 import { useRef, useState, type MouseEvent } from "react";
+import { DynamicText } from "@/components/extras/LotteryPanel";
 import { formatDisplayedError } from "@/lib/ipc-error";
 import { Link, useNavigate } from "react-router-dom";
 import type { SpaceDynamicItem } from "@shared/types";
@@ -8,7 +9,6 @@ import {
   useCoverChargeBadge,
 } from "@/components/video/charge-badge";
 import { ImageLightbox } from "@/components/ui/image-lightbox";
-import { BiliEmoteText } from "@/components/comment/BiliEmoteText";
 import { UserHoverCard } from "@/components/user/UserHoverCard";
 import { cn, formatCount, formatDuration } from "@/lib/utils";
 import { parseBiliAppPath } from "@shared/utils/bili-app-link";
@@ -208,11 +208,7 @@ function LiveDynamicBody({ item }: { item: SpaceDynamicItem }) {
         <p className="line-clamp-2 text-sm font-medium">{item.title}</p>
         {item.text && (
           <p className="text-xs text-muted-foreground">
-            <BiliEmoteText
-              text={item.text}
-              mentions={item.mentions}
-              emotes={item.emotes}
-            />
+            <DynamicText item={item} />
           </p>
         )}
       </div>
@@ -518,11 +514,7 @@ function DynamicCardBody({
       <>
         {item.text && (
           <p className="text-sm text-muted-foreground">
-            <BiliEmoteText
-              text={item.text}
-              mentions={item.mentions}
-              emotes={item.emotes}
-            />
+            <DynamicText item={item} />
           </p>
         )}
         <VideoDynamicBody item={item} />
@@ -549,11 +541,7 @@ function DynamicCardBody({
       )}
       {item.text && (
         <p className="text-sm leading-relaxed">
-          <BiliEmoteText
-            text={item.text}
-            mentions={item.mentions}
-            emotes={item.emotes}
-          />
+          <DynamicText item={item} />
         </p>
       )}
       {(item.kind === "draw" ||

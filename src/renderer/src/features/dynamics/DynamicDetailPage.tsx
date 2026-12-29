@@ -10,16 +10,13 @@ import {
 } from "@/components/dynamic/DynamicFeedCard";
 import { DynamicCommentSection } from "@/features/dynamics/DynamicCommentSection";
 import { DynamicAttachCards } from "@/components/dynamic/DynamicAttachCards";
-import {
-  DynamicInteractionTabs,
-  LotteryDetailCard,
-} from "@/components/extras/DynamicExtras";
+import { DynamicInteractionTabs } from "@/components/extras/DynamicExtras";
 import { RepostDialog } from "@/components/dynamic/RepostDialog";
 import { BiliImage } from "@/components/ui/bili-image";
 import { ImageLightbox } from "@/components/ui/image-lightbox";
 import { PageBackHeader } from "@/components/layout/PageBackHeader";
 import { ContentUnavailable } from "@/components/ui/content-unavailable";
-import { BiliEmoteText } from "@/components/comment/BiliEmoteText";
+import { DynamicText } from "@/components/extras/LotteryPanel";
 import { cn, formatCount } from "@/lib/utils";
 import { Loader2, MessageCircle, Share2, Star, ThumbsUp } from "lucide-react";
 
@@ -211,11 +208,7 @@ export function DynamicDetailPage() {
               ) : (
                 item.text && (
                   <p className="text-[15px] leading-relaxed">
-                    <BiliEmoteText
-                      text={item.text}
-                      mentions={item.mentions}
-                      emotes={item.emotes}
-                    />
+                    <DynamicText item={item} />
                   </p>
                 )
               )}
@@ -226,6 +219,8 @@ export function DynamicDetailPage() {
               {item.kind === "forward" && !item.orig && (
                 <p className="text-sm text-muted-foreground">源动态已删除</p>
               )}
+
+              <DynamicAttachCards item={item} voteMode="detail" />
 
               {images.length > 0 && (
                 <div className="space-y-2">
@@ -260,16 +255,6 @@ export function DynamicDetailPage() {
                   )}
                 </div>
               )}
-
-              {item.hasLottery ? (
-                <LotteryDetailCard id={item.id} />
-              ) : item.lottery?.businessId ? (
-                <LotteryDetailCard
-                  id={item.lottery.businessId}
-                  type={item.lottery.businessType}
-                />
-              ) : null}
-              <DynamicAttachCards item={item} voteMode="detail" />
 
               <DynamicMetaLine item={item} />
 

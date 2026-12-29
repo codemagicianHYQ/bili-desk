@@ -4,6 +4,7 @@ import type {
   DynamicVoteCard,
   SpaceDynamicItem,
 } from "@shared/types";
+import { LotteryDialog, LotteryPanel, lotteryTarget } from "@/components/extras/LotteryPanel";
 import { formatDisplayedError } from "@/lib/ipc-error";
 import { openBiliHref } from "@/lib/open-bili-href";
 import { cn, formatCount } from "@/lib/utils";
@@ -191,17 +192,36 @@ export function DynamicVoteCardView({
 
 export function DynamicLotteryCardView({
   lottery,
+  target,
 }: {
   lottery: DynamicLotteryCard;
+  target?: { id: string; type: number } | null;
 }) {
   const navigate = useNavigate();
+  const [shown, setShown] = useState(false);
   const open = () => {
+    if (target) {
+      setShown(true);
+      return;
+    }
     if (lottery.disabled || !lottery.jumpUrl) return;
     void openBiliHref(lottery.jumpUrl, navigate);
   };
+  const muted = lottery.disabled || lottery.buttonText === "已预约";
 
   return (
-    <div className="rounded-lg bg-black/25 px-3 py-3">
+    <div
+      className={cn(
+        "rounded-lg bg-black/25 px-3 py-3",
+        target && "cursor-pointer transition-colors hover:bg-black/35",
+      )}
+      onClick={(event) => {
+        if (!target) return;
+        event.preventDefault();
+        event.stopPropagation();
+        open();
+      }}
+    >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-sm font-medium">{lottery.title}</p>
@@ -213,19 +233,19 @@ export function DynamicLotteryCardView({
         </div>
         <button
           type="button"
-          disabled={lottery.disabled && !lottery.jumpUrl}
+          disabled={!target && (lottery.disabled || !lottery.jumpUrl)}
           onClick={(event) => {
+            event.preventDefault();
             event.stopPropagation();
             open();
           }}
+          onKeyDown={(event) => event.stopPropagation()}
           className={cn(
             "shrink-0 rounded-md px-3 py-1.5 text-sm",
-            lottery.disabled
-              ? "bg-white/10 text-muted-foreground"
-              : "bg-[#00aeec] text-white",
+            muted ? "bg-white/10 text-muted-foreground" : "bg-[#00aeec] text-white",
           )}
         >
-          {lottery.buttonText}
+          {target && lottery.disabled ? "查看结果" : lottery.buttonText}
         </button>
       </div>
       {lottery.prize ? (
@@ -234,6 +254,9 @@ export function DynamicLotteryCardView({
           <span>{lottery.prize}</span>
         </p>
       ) : null}
+      {shown && target && (
+        <LotteryDialog {...target} onClose={() => setShown(false)} />
+      )}
     </div>
   );
 }
@@ -245,9 +268,14 @@ export function DynamicAttachCards({
   item: SpaceDynamicItem;
   voteMode: "compact" | "detail";
 }) {
-  if (!item.vote && !item.lottery) return null;
+  const target = lotteryTarget(item);
+  const inline = voteMode === "detail" && target;
+  if (!item.vote && !item.lottery && !inline) return null;
+  const compact = item.lottery ? (
+    <DynamicLotteryCardView lottery={item.lottery} target={target} />
+  ) : null;
   return (
-    <div className="space-y-2">
+    <div className="space-y-2 empty:hidden">
       {item.vote ? (
         <DynamicVoteCardView
           key={item.vote.voteId}
@@ -255,7 +283,7 @@ export function DynamicAttachCards({
           mode={voteMode}
         />
       ) : null}
-      {item.lottery ? <DynamicLotteryCardView lottery={item.lottery} /> : null}
+      {inline ? <LotteryPanel {...target} fallback={compact} /> : compact}
     </div>
   );
 }

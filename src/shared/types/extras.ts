@@ -27,7 +27,20 @@ export interface DynamicInteraction extends ExtraUser {
 }
 
 export interface LotteryDetail {
+  status: "open" | "drawing" | "drawn" | "invalid";
   drawn: boolean;
+  senderMid: number;
+  /** 我发起的抽奖 */
+  own: boolean;
+  needFollow: boolean;
+  followed: boolean;
+  reposted: boolean;
+  /** 充电抽奖：已开通对应档位 */
+  charged: boolean;
+  chargeLevel: string;
+  chargeUrl: string;
+  /** 预约抽奖的预约标题 */
+  reserveTitle: string;
   drawTime: number;
   participants: number;
   participated: boolean;
@@ -165,6 +178,13 @@ export interface BiliExtrasApi {
     cursor: string,
   ): Promise<ExtraPage<DynamicInteraction>>;
   lotteryDetail(id: string, businessType?: number): Promise<LotteryDetail | null>;
+  /** 按抽奖类型完成关注、转发、预约或报名，返回最新状态 */
+  joinLottery(
+    id: string,
+    businessType: number,
+    mentions?: Array<{ mid: number; name: string }>,
+  ): Promise<LotteryDetail>;
+  cancelLotteryReserve(id: string): Promise<LotteryDetail>;
   relations(
     mid: number,
     mode: "same" | "friends" | "search",
