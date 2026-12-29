@@ -12,8 +12,10 @@ const TIER_STYLE = [
   "bg-orange-500/15 text-orange-500",
 ];
 
-export function LotteryDetailCard({ id }: { id: string }) {
-  const { data } = useExtra(id, () => extra("lotteryDetail", id));
+const LOTTERY_TITLES: Record<number, string> = { 10: "预约抽奖", 12: "充电抽奖" };
+
+export function LotteryDetailCard({ id, type = 1 }: { id: string; type?: number }) {
+  const { data } = useExtra(`${type}:${id}`, () => extra("lotteryDetail", id, type));
   const openUser = useOpenUser();
   const [expanded, setExpanded] = useState(false);
   if (!data) return null;
@@ -26,7 +28,7 @@ export function LotteryDetailCard({ id }: { id: string }) {
         </span>
         <div className="min-w-0 flex-1">
           <h3 className="flex items-center gap-2 text-sm font-semibold">
-            互动抽奖
+            {LOTTERY_TITLES[type] ?? "互动抽奖"}
             <span
               className={cn(
                 "rounded-full px-2 py-0.5 text-[11px] font-medium",

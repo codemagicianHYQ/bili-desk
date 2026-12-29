@@ -191,6 +191,15 @@ import {
   parseHistoryItemEmotes,
 } from "@shared/utils/live-danmu-emotes";
 
+function lotteryRef(...urls: string[]) {
+  for (const url of urls) {
+    const id = /[?&]business_id=(\d+)/.exec(url)?.[1];
+    const type = Number(/[?&]business_type=(\d+)/.exec(url)?.[1]);
+    if (id && type) return { businessId: id, businessType: type };
+  }
+  return {};
+}
+
 const COOKIE_KEYS = [
   "SESSDATA",
   "bili_jct",
@@ -11564,12 +11573,42 @@ class BiliApiService {
         this.pickDynText(upower.jump_url, desc?.jump_url, button.jumpUrl),
       );
       return {
+        kind: "upower",
+        ...lotteryRef(
+          this.pickDynText(desc?.jump_url),
+          this.pickDynText(upower.jump_url),
+        ),
         title: String(upower.title ?? "").trim() || "抽奖",
         hint: this.pickDynText(hint?.text) || undefined,
         prize: this.pickDynText(desc?.text) || undefined,
         buttonText: button.text || (button.disabled ? "已结束" : "参与"),
         disabled: button.disabled,
         jumpUrl,
+      };
+    }
+
+    const reserve = this.asPlainRecord(additional.reserve);
+    if (reserve) {
+      const prize = this.asPlainRecord(reserve.desc3);
+      const url = this.pickDynText(prize?.jump_url);
+      const prizeText = this.pickDynText(prize?.text);
+      if (!/lottery/.test(url) && !/有奖|抽奖/.test(prizeText)) return undefined;
+      const rawButton = this.asPlainRecord(reserve.button);
+      const ended =
+        Number(this.asPlainRecord(rawButton?.uncheck)?.disable) === 1;
+      return {
+        kind: "reserve",
+        ...lotteryRef(url),
+        title: this.pickDynText(reserve.title) || "预约抽奖",
+        hint:
+          [reserve.desc1, reserve.desc2]
+            .map((d) => this.pickDynText(d))
+            .filter(Boolean)
+            .join(" · ") || undefined,
+        prize: prizeText || undefined,
+        buttonText: ended ? "已结束" : "查看",
+        disabled: ended,
+        jumpUrl: this.normalizeHttpUrl(url),
       };
     }
 
@@ -14995,6 +15034,7 @@ class BiliApiService {
         kind: "video",
         text: this.extractRichText(moduleDynamic?.desc),
         title: (archive.title as string) ?? "",
+        videoDesc: this.pickDynText(archive.desc) || undefined,
         bvid: archive.bvid as string | undefined,
         cover: ((archive.cover as string) ?? "").replace(/^http:/, "https:"),
         duration: this.parseDynamicDuration(durationRaw),

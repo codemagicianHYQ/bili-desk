@@ -164,7 +164,7 @@ export interface BiliExtrasApi {
     kind: "forward" | "like",
     cursor: string,
   ): Promise<ExtraPage<DynamicInteraction>>;
-  lotteryDetail(id: string): Promise<LotteryDetail | null>;
+  lotteryDetail(id: string, businessType?: number): Promise<LotteryDetail | null>;
   relations(
     mid: number,
     mode: "same" | "friends" | "search",

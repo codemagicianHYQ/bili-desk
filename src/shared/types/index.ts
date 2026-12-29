@@ -1552,8 +1552,15 @@ export interface DynamicVoteCard {
   options: DynamicVoteOption[];
 }
 
-/** 动态附加抽奖，含充电抽奖 */
+/** 互动抽奖 / 预约抽奖 / 充电抽奖 / 非官方抽奖 */
+export type DynamicLotteryKind = "official" | "reserve" | "upower" | "informal";
+
+/** 动态附加抽奖，含充电抽奖、预约抽奖 */
 export interface DynamicLotteryCard {
+  kind?: DynamicLotteryKind;
+  /** lottery_notice 接口参数 */
+  businessId?: string;
+  businessType?: number;
   title: string;
   hint?: string;
   prize?: string;
@@ -1635,6 +1642,8 @@ export interface SpaceDynamicItem {
   lottery?: DynamicLotteryCard;
   /** 正文带互动抽奖 */
   hasLottery?: boolean;
+  /** 视频简介，用于识别抽奖 */
+  videoDesc?: string;
 }
 
 export type DynamicFeedType = "all" | "video" | "article";

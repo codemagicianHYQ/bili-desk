@@ -25,6 +25,7 @@ import {
 import { openBiliHref } from "@/lib/open-bili-href";
 import { DynamicMoreSheet } from "@/components/dynamic/DynamicMoreSheet";
 import { DynamicAttachCards } from "@/components/dynamic/DynamicAttachCards";
+import { LotteryTag } from "@/components/dynamic/LotteryFilter";
 import { RepostDialog } from "@/components/dynamic/RepostDialog";
 import { useAppStore } from "@/stores/app-store";
 
@@ -650,8 +651,10 @@ export function DynamicFeedCard({
   fallbackFace = "",
   onRemoved,
   onUnfollowed,
+  showLotteryTag = false,
 }: {
   item: SpaceDynamicItem;
+  showLotteryTag?: boolean;
   fallbackName?: string;
   fallbackFace?: string;
   onRemoved?: (id: string) => void;
@@ -749,6 +752,7 @@ export function DynamicFeedCard({
             </Link>
           ) : null}
           {item.exclusiveTag && <ExclusiveTag text={item.exclusiveTag} />}
+          {showLotteryTag && <LotteryTag item={item} />}
         </p>
       </div>
       <div className="ml-1 flex shrink-0 items-center gap-1 pt-0.5">

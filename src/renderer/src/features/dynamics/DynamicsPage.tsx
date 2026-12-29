@@ -21,10 +21,17 @@ import {
   dynamicsTabCache,
   type DynamicsTabCache,
 } from "@/lib/session-data-cache";
-import { ArrowUp, Columns2, Loader2, Square } from "lucide-react";
+import { ArrowUp, Columns2, Gift, Loader2, Square } from "lucide-react";
+import { lotteryKindOf } from "@shared/utils/dynamic-lottery";
+import {
+  LotteryFilterBar,
+  LotteryScanStatus,
+  useLotteryScan,
+  type LotteryFilterValue,
+} from "@/components/dynamic/LotteryFilter";
 import { notifyRefreshDone } from "@/lib/page-refresh";
 
-type UiTab = "all" | "video" | "live" | "text";
+type UiTab = "all" | "video" | "live" | "text" | "lottery";
 
 /** 过滤 Tab 连续空页上限，避免 IntersectionObserver 死循环狂拉 */
 const MAX_EMPTY_FILTER_PAGES = 8;
@@ -40,6 +47,7 @@ const TABS: Array<{ id: UiTab; label: string }> = [
   { id: "video", label: "视频" },
   { id: "live", label: "直播" },
   { id: "text", label: "图文" },
+  { id: "lottery", label: "抽奖" },
 ];
 
 function formatError(err: unknown): string {
@@ -167,9 +175,21 @@ export function DynamicsPage() {
   const itemsRef = useRef(items);
   itemsRef.current = items;
 
+  const isLottery = tab === "lottery";
+  const [lotteryFilter, setLotteryFilter] =
+    useState<LotteryFilterValue>("all");
+  const lottery = useLotteryScan(isLottery && Boolean(user?.isLogin), hostMid);
+  const scanLottery = lottery.scan;
+  const shown =
+    !isLottery
+      ? items
+      : lotteryFilter === "all"
+        ? lottery.items
+        : lottery.items.filter((item) => lotteryKindOf(item) === lotteryFilter);
+
   const load = useCallback(
     async (nextTab: UiTab, append: boolean) => {
-      if (nextTab === "live") return;
+      if (nextTab === "live" || nextTab === "lottery") return;
 
       if (!user?.isLogin) {
         setItems([]);
@@ -268,6 +288,11 @@ export function DynamicsPage() {
   );
 
   useEffect(() => {
+    if (tab === "lottery") {
+      setLoading(false);
+      setLoadingMore(false);
+      return;
+    }
     if (tab === "live") {
       const liveCached = dynamicsLiveCache.get("following");
       if (liveCached) {
@@ -301,18 +326,28 @@ export function DynamicsPage() {
     wasActiveRef.current = isActive;
     if (!becameVisible || tab === "live" || !user?.isLogin) return;
     const hasNew = !hostMid && useDynamicsUpdateStore.getState().count > 0;
+    if (tab === "lottery") {
+      if (hasNew) {
+        for (const option of TABS) dynamicsTabCache.delete(option.id);
+        scrollRef.current?.scrollTo({ top: 0 });
+        void loadUps();
+        void scanLottery(true);
+      }
+      return;
+    }
     if (itemsRef.current.length > 0 && !hasNew) return;
     dynamicsTabCache.delete(cacheKeyFor(tab, hostMid));
     if (hasNew) {
       dynamicsTabCache.delete("all");
       dynamicsTabCache.delete("text");
+      dynamicsTabCache.delete("lottery");
       scrollRef.current?.scrollTo({ top: 0 });
       void loadUps();
     }
     offsetRef.current = "";
     emptyFilterPagesRef.current = 0;
     void load(tab, false);
-  }, [isActive, load, loadUps, tab, hostMid, user?.isLogin]);
+  }, [isActive, load, loadUps, scanLottery, tab, hostMid, user?.isLogin]);
 
   useEffect(() => {
     const onRefresh = () => {
@@ -320,6 +355,12 @@ export function DynamicsPage() {
       if (tab === "live") {
         dynamicsLiveCache.delete("following");
         void loadLives().finally(notifyRefreshDone);
+        return;
+      }
+      if (tab === "lottery") {
+        void Promise.all([scanLottery(true), loadUps()]).finally(
+          notifyRefreshDone,
+        );
         return;
       }
       dynamicsTabCache.delete(cacheKeyFor(tab, hostMid));
@@ -332,7 +373,7 @@ export function DynamicsPage() {
     window.addEventListener("bilidesk:refresh-dynamics", onRefresh);
     return () =>
       window.removeEventListener("bilidesk:refresh-dynamics", onRefresh);
-  }, [load, loadLives, loadUps, tab, hostMid]);
+  }, [load, loadLives, loadUps, scanLottery, tab, hostMid]);
 
   const selectHost = (mid: number) => {
     if (mid === hostMid) return;
@@ -351,6 +392,11 @@ export function DynamicsPage() {
     for (const option of TABS) dynamicsTabCache.delete(option.id);
     scrollRef.current?.scrollTo({ top: 0 });
     void loadUps();
+    if (tab === "lottery") {
+      if (hostMid) setHostMid(0);
+      else void scanLottery(true);
+      return;
+    }
     const nextTab = tab === "text" ? "text" : "all";
     if (nextTab === tab && !hostMid) {
       offsetRef.current = "";
@@ -367,7 +413,7 @@ export function DynamicsPage() {
   const selectedUp = ups.find((up) => up.mid === hostMid);
 
   useEffect(() => {
-    if (tab === "live") return;
+    if (tab === "live" || tab === "lottery") return;
     const root = scrollRef.current;
     const target = sentinelRef.current;
     if (!root || !target || !hasMore || loading || loadingMore) return;
@@ -412,6 +458,9 @@ export function DynamicsPage() {
                   : "text-muted-foreground hover:text-foreground",
               )}
             >
+              {option.id === "lottery" && (
+                <Gift className="mr-1 inline h-3.5 w-3.5 align-[-2px]" />
+              )}
               {option.label}
             </button>
           ))}
@@ -480,6 +529,17 @@ export function DynamicsPage() {
         />
       </div>
 
+      {isLottery && (
+        <LotteryFilterBar
+          items={lottery.items}
+          value={lotteryFilter}
+          onChange={(next) => {
+            setLotteryFilter(next);
+            scrollRef.current?.scrollTo({ top: 0 });
+          }}
+        />
+      )}
+
       <div ref={scrollRef} className="scrollbar-overlay flex-1 overflow-y-auto">
         {tab === "live" ? (
           <div className="mx-auto max-w-3xl p-6">
@@ -532,12 +592,14 @@ export function DynamicsPage() {
                 </Link>
               </div>
             )}
-            {loading && items.length === 0 ? (
+            {isLottery && shown.length === 0 ? (
+              <LotteryScanStatus scan={lottery} empty />
+            ) : !isLottery && loading && items.length === 0 ? (
               <p className="flex items-center justify-center py-16 text-sm text-muted-foreground">
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                 加载动态...
               </p>
-            ) : error && items.length === 0 ? (
+            ) : !isLottery && error && items.length === 0 ? (
               <div className="space-y-3 py-16 text-center">
                 <p className="text-sm text-red-400">{error}</p>
                 <Button
@@ -548,7 +610,7 @@ export function DynamicsPage() {
                   重试
                 </Button>
               </div>
-            ) : items.length === 0 ? (
+            ) : shown.length === 0 ? (
               <p className="py-16 text-center text-sm text-muted-foreground">
                 暂无相关动态
               </p>
@@ -563,10 +625,10 @@ export function DynamicsPage() {
                 >
                   {(columns === 2
                     ? [
-                        items.filter((_, index) => index % 2 === 0),
-                        items.filter((_, index) => index % 2 === 1),
+                        shown.filter((_, index) => index % 2 === 0),
+                        shown.filter((_, index) => index % 2 === 1),
                       ]
-                    : [items]
+                    : [shown]
                   ).map((columnItems, columnIndex) => (
                     <div
                       key={columnIndex}
@@ -578,7 +640,9 @@ export function DynamicsPage() {
                         <DynamicFeedCard
                           key={item.id}
                           item={item}
+                          showLotteryTag={isLottery}
                           onRemoved={(id) => {
+                            if (isLottery) lottery.remove((e) => e.id === id);
                             setItems((prev) =>
                               prev.filter((entry) => entry.id !== id),
                             );
@@ -587,6 +651,9 @@ export function DynamicsPage() {
                             );
                           }}
                           onUnfollowed={(mid) => {
+                            if (isLottery) {
+                              lottery.remove((e) => e.authorMid === mid);
+                            }
                             setUps((prev) =>
                               prev.filter((up) => up.mid !== mid),
                             );
@@ -603,6 +670,9 @@ export function DynamicsPage() {
                     </div>
                   ))}
                 </div>
+                {isLottery ? (
+                  <LotteryScanStatus scan={lottery} empty={false} />
+                ) : (
                 <div
                   ref={sentinelRef}
                   className="py-4 text-center text-sm text-muted-foreground"
@@ -613,7 +683,8 @@ export function DynamicsPage() {
                       ? "继续下滑加载更多"
                       : "已经到底啦"}
                 </div>
-                {error && <p className="text-sm text-red-400">{error}</p>}
+                )}
+                {!isLottery && error && <p className="text-sm text-red-400">{error}</p>}
               </>
             )}
           </div>

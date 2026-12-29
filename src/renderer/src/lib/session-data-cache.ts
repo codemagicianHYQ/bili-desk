@@ -59,6 +59,9 @@ export interface DynamicsTabCache {
   offset: string;
   hasMore: boolean;
   emptyFilterPages: number;
+  /** 抽奖筛选已扫描的动态数与最早时间 */
+  scanned?: number;
+  oldest?: number;
 }
 
 /** 列表类：6h 绝对过期 + 90min 空闲淘汰 + 条数上限 */

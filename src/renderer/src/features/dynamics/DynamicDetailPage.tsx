@@ -261,7 +261,14 @@ export function DynamicDetailPage() {
                 </div>
               )}
 
-              {item.hasLottery && <LotteryDetailCard id={item.id} />}
+              {item.hasLottery ? (
+                <LotteryDetailCard id={item.id} />
+              ) : item.lottery?.businessId ? (
+                <LotteryDetailCard
+                  id={item.lottery.businessId}
+                  type={item.lottery.businessType}
+                />
+              ) : null}
               <DynamicAttachCards item={item} voteMode="detail" />
 
               <DynamicMetaLine item={item} />

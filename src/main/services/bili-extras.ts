@@ -239,10 +239,10 @@ export function createBiliExtras(d: ExtrasDeps): BiliExtrasApi {
       };
     },
 
-    async lotteryDetail(id) {
+    async lotteryDetail(id, businessType = 1) {
       const body = await raw({
         url: "https://api.vc.bilibili.com/lottery_svr/v1/lottery_svr/lottery_notice",
-        params: { business_id: id, business_type: 1 },
+        params: { business_id: id, business_type: businessType },
       });
       const data = body.data;
       if (Number(body.code) !== 0 || !data?.lottery_id) return null;
