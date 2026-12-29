@@ -4,10 +4,14 @@ import type {
   ArchiveNoteSegment,
   CommentItem,
   FollowingUp,
+  SeasonEpisode,
   VideoItem,
 } from "@shared/types";
 import type {
   BiliExtrasApi,
+  ChargeRankItem,
+  DynamicExtras,
+  DynamicReserveCard,
   EmotePackageItem,
   ExtraPage,
   ExtraUser,
@@ -16,6 +20,8 @@ import type {
   LyricLine,
   MedalBadge,
   NoteSummary,
+  SeasonExtras,
+  UpAudio,
 } from "@shared/types/extras";
 import { getCookieString, isLoggedIn } from "../store/app-store";
 import { defaultHeaders, getCsrf } from "./wbi";
@@ -26,6 +32,7 @@ type Raw = any;
 export interface ExtrasDeps {
   client: AxiosInstance;
   liveClient: AxiosInstance;
+  memberClient: AxiosInstance;
   formatError: (data: Raw, fallback: string) => string;
   image: (url: string) => string;
   cover: (url: string) => string;
@@ -51,6 +58,31 @@ const DM_GROUPS: Record<string, string> = {
   月: "月费老爷",
   年: "年费老爷",
 };
+
+const AUDIO_ROLES: Record<number, string> = {
+  1: "歌手",
+  2: "作词",
+  3: "作曲",
+  4: "编曲",
+  5: "后期/混音",
+  7: "封面制作",
+  8: "音源",
+  9: "调音",
+  10: "演奏",
+  11: "乐器",
+  127: "UP主",
+};
+
+const CREATOR_METRICS: Array<[string, string, number]> = [
+  ["click", "播放", 1],
+  ["fans", "粉丝", 0],
+  ["like", "点赞", 8],
+  ["coin", "投币", 5],
+  ["fav", "收藏", 6],
+  ["share", "分享", 4],
+  ["reply", "评论", 3],
+  ["dm", "弹幕", 2],
+];
 
 const num = (v: unknown) => Number(v) || 0;
 const str = (v: unknown) => (v == null ? "" : String(v).trim());
@@ -90,6 +122,98 @@ function parseLrc(source: string): LyricLine[] {
     }
   }
   return lines.sort((a, b) => a.time - b.time);
+}
+
+const httpUrl = (v: unknown) => {
+  const s = str(v);
+  if (s.startsWith("//")) return `https:${s}`;
+  return /^https?:\/\//i.test(s) ? s.replace(/^http:/i, "https:") : "";
+};
+const textOf = (v: Raw) => str(v && typeof v === "object" ? v.text : v);
+
+function parseReserve(r: Raw): DynamicReserveCard | undefined {
+  const title = str(r?.title);
+  if (!title || num(r.state) !== 0) return undefined;
+  const b = r.button ?? {};
+  const status = num(b.status);
+  const mode = num(b.type) === 2 ? "toggle" : num(b.type) === 1 ? "jump" : "none";
+  const current = status === 2 ? b.check : b.uncheck;
+  return {
+    rid: num(r.rid),
+    title,
+    when: [str(r.badge_text), textOf(r.desc1)].filter(Boolean).join(" · "),
+    countText: r.desc2?.visible === false ? "" : textOf(r.desc2),
+    total: num(r.reserve_total),
+    status,
+    mode: mode === "toggle" && (!num(r.rid) || !status) ? "none" : mode,
+    // interactive 需要二次确认，多为 UP 主撤销自己的预约，这里不提供
+    disabled: num(current?.disable) === 1 || Boolean(current?.interactive),
+    checkText: str(b.check?.text) || "已预约",
+    uncheckText: str(mode === "jump" ? b.jump_style?.text : b.uncheck?.text) || (mode === "jump" ? "去看看" : "预约"),
+    jumpUrl: httpUrl(b.jump_url) || httpUrl(r.jump_url),
+  };
+}
+
+/** 动态里的话题、普通预约和关联卡片 */
+export function parseDynamicExtras(
+  moduleDynamic: Raw,
+  hasLottery: boolean,
+): DynamicExtras | undefined {
+  const out: DynamicExtras = {};
+  const topicId = num(moduleDynamic?.topic?.id);
+  const topicName = str(moduleDynamic?.topic?.name);
+  if (topicId && topicName) out.topic = { id: topicId, name: topicName };
+  const a = moduleDynamic?.additional;
+  if (a && !hasLottery) {
+    if (a.reserve) out.reserve = parseReserve(a.reserve);
+    const c = a.ugc ?? a.common;
+    const jumpUrl = httpUrl(c?.jump_url) || httpUrl(c?.button?.jump_url);
+    if (c && str(c.title) && jumpUrl) {
+      out.link = {
+        kind: a.ugc ? "video" : "common",
+        head: str(c.head_text),
+        title: str(c.title),
+        desc: [textOf(c.desc1), textOf(c.desc2 ?? c.desc_second)].filter(Boolean).join(" · "),
+        cover: httpUrl(c.cover),
+        duration: str(c.duration),
+        jumpUrl,
+        buttonText: a.ugc ? "" : str(c.button?.jump_style?.text) || "查看",
+      };
+    }
+  }
+  return out.topic || out.reserve || out.link ? out : undefined;
+}
+
+export function parseSeasonExtras(r: Raw): SeasonExtras {
+  const episode = (ep: Raw): SeasonEpisode => ({
+    epId: num(ep.id ?? ep.ep_id),
+    aid: num(ep.aid),
+    cid: num(ep.cid),
+    bvid: str(ep.bvid),
+    title: str(ep.show_title || ep.long_title || ep.title) || "花絮",
+    cover: httpUrl(ep.cover),
+    duration: Math.round(num(ep.duration) / 1000),
+    badge: str(ep.badge),
+  });
+  return {
+    tags: [
+      ...arr(r.areas).map((a) => str(a.name)),
+      str(r.publish?.pub_time_show),
+      ...arr(r.styles).map((s) => str(s?.name ?? s)),
+    ].filter(Boolean),
+    actors: str(r.actors),
+    staff: str(r.staff),
+    series: arr(r.seasons)
+      .filter((s) => num(s.season_id))
+      .map((s) => ({ seasonId: num(s.season_id), title: str(s.season_title) || "未命名" })),
+    sections: arr(r.section)
+      .map((s, i) => ({
+        id: num(s.id) || i + 1,
+        title: str(s.title) || "花絮",
+        episodes: arr(s.episodes).map(episode).filter((e) => e.epId && e.cid),
+      }))
+      .filter((s) => s.episodes.length > 0),
+  };
 }
 
 export function createBiliExtras(d: ExtrasDeps): BiliExtrasApi {
@@ -324,6 +448,30 @@ export function createBiliExtras(d: ExtrasDeps): BiliExtrasApi {
     return detail;
   };
 
+  const optional = (url: string, params: Record<string, unknown>) =>
+    get(url, params, "").catch(() => null);
+
+  const upAudios = async (mid: number, page: number): Promise<ExtraPage<UpAudio>> => {
+    const data = await get(
+      "/audio/music-service/web/song/upper",
+      { uid: mid, pn: page, ps: 12, order: 2 },
+      "音频列表加载失败",
+    );
+    const items = arr(data.data).map((s) => ({
+      sid: num(s.id),
+      title: str(s.title),
+      author: str(s.author || s.uname),
+      cover: img(s.cover),
+      duration: num(s.duration),
+      play: num(s.statistic?.play),
+    }));
+    return {
+      items,
+      total: num(data.totalSize),
+      cursor: items.length && page < num(data.pageCount) ? String(page + 1) : "",
+    };
+  };
+
   return {
     async dynamicInteractions(id, kind, cursor) {
       const forward = kind === "forward";
@@ -402,6 +550,28 @@ export function createBiliExtras(d: ExtrasDeps): BiliExtrasApi {
       if (!info) throw new Error("预约不存在或已结束");
       if (num(info.isFollow)) await setReserve(info, false);
       return { ...detail, participated: false };
+    },
+
+    async toggleReserve(rid, dynamicId, status, total) {
+      if (!(rid > 0) || !/^\d+$/.test(dynamicId) || (status !== 1 && status !== 2)) {
+        throw new Error("预约信息无效");
+      }
+      const data = await postJson(
+        "/x/dynamic/feed/reserve/click",
+        {
+          reserve_id: rid,
+          cur_btn_status: status,
+          dynamic_id_str: dynamicId,
+          reserve_total: total,
+          spmid: "",
+        },
+        status === 1 ? "预约失败" : "取消预约失败",
+      );
+      return {
+        status: num(data.final_btn_status) || (status === 1 ? 2 : 1),
+        total: num(data.reserve_update),
+        countText: str(data.desc_update),
+      };
     },
 
     async relations(mid, mode, keyword, page) {
@@ -507,6 +677,56 @@ export function createBiliExtras(d: ExtrasDeps): BiliExtrasApi {
       };
     },
 
+    async bangumiLongReviews(mediaId, latest, cursor) {
+      const data = await get(
+        "/pgc/review/long/list",
+        {
+          media_id: mediaId,
+          ps: 10,
+          sort: latest ? 1 : 0,
+          ...(cursor ? { cursor } : {}),
+        },
+        "长评加载失败",
+      );
+      const list = arr(data.list);
+      const next = str(data.next);
+      return {
+        total: num(data.total ?? data.count),
+        cursor: list.length >= 5 && next !== cursor ? next : "",
+        items: list.map((it) => ({
+          id: num(it.review_id),
+          author: user(it.author?.mid ?? it.mid, it.author?.uname, it.author?.avatar),
+          content: str(it.content),
+          score: num(it.score),
+          time: str(it.push_time_str),
+          progress: str(it.progress),
+          likes: num(it.stat?.likes),
+          title: str(it.title),
+          articleId: num(it.article_id),
+          spoiler: num(it.is_spoiler) === 1,
+        })),
+      };
+    },
+
+    async bangumiRelated(seasonId) {
+      const data = await get(
+        "/pgc/season/web/related/recommend",
+        { season_id: seasonId },
+        "相关推荐加载失败",
+      );
+      return arr(data.season)
+        .filter((it) => num(it.season_id) && num(it.season_id) !== seasonId)
+        .map((it) => ({
+          seasonId: num(it.season_id),
+          title: str(it.title),
+          cover: d.poster(it.cover),
+          badge: str(it.badge_info?.text || it.badge),
+          badgeColor: str(it.badge_info?.bg_color),
+          rating: num(it.rating?.score) ? num(it.rating.score).toFixed(1) : "",
+          desc: str(it.new_ep?.index_show || it.subtitle),
+        }));
+    },
+
     async regionFeed(regionId, page) {
       const body = await raw({
         url: "/x/web-interface/region/feed/rcmd",
@@ -528,6 +748,31 @@ export function createBiliExtras(d: ExtrasDeps): BiliExtrasApi {
 
     async liveRank(kind, roomId, uid, page) {
       const size = 20;
+      if (kind === "online") {
+        // 这个榜单不分页，一次返回全部
+        const data = await get(
+          "/xlive/general-interface/v1/rank/queryContributionRank",
+          {
+            ruid: uid,
+            room_id: roomId,
+            page: 1,
+            page_size: 100,
+            type: "online_rank",
+            switch: "contribution_rank",
+            platform: "web",
+          },
+          "在线榜加载失败",
+          d.liveClient,
+        );
+        const items: LiveRankItem[] = arr(data.item).map((r) => ({
+          ...user(r.is_mystery ? 0 : r.uid, r.name, r.face),
+          rank: num(r.rank),
+          guardLevel: num(r.guard_level),
+          medal: medal(r.uinfo?.medal),
+          value: num(r.score) ? `${num(r.score)} 贡献值` : "",
+        }));
+        return { items, total: num(data.count), cursor: "" };
+      }
       if (kind === "guard") {
         const data = await get(
           "/xlive/app-room/v2/guardTab/topListNew",
@@ -900,6 +1145,125 @@ export function createBiliExtras(d: ExtrasDeps): BiliExtrasApi {
           nextIntimacy: num(m.next_intimacy),
         };
       });
+    },
+
+    async chargeRank(mid, level, page) {
+      if (level < 0) {
+        const data = await get(
+          "/x/ugcpay-rank/elec/month/up",
+          { up_mid: mid },
+          "充电榜加载失败",
+        );
+        return {
+          items: arr(data.list).map((r, i) => ({
+            ...user(r.pay_mid, r.uname, r.avatar),
+            rank: num(r.rank) || i + 1,
+            days: 0,
+          })),
+          total: num(data.count),
+          cursor: "",
+          level: -1,
+          levels: [],
+        };
+      }
+      const size = 20;
+      const data = await get(
+        "/x/upower/up/member/rank/v2",
+        { up_mid: mid, ps: size, pn: page, ...(level ? { privilege_type: level } : {}) },
+        "充电榜加载失败",
+      );
+      const row = (r: Raw): ChargeRankItem => ({
+        ...user(r.mid, r.nickname, r.avatar),
+        rank: num(r.rank),
+        days: num(r.day),
+      });
+      const current = num(data.privilege_type);
+      const levels = arr(data.level_info).map((l) => ({
+        id: num(l.privilege_type),
+        name: str(l.name) || "包月充电",
+        price: num(l.price) / 100,
+        total: num(l.member_total),
+      }));
+      const total = levels.find((l) => l.id === current)?.total || num(data.member_total);
+      const items = arr(data.rank_info).map(row);
+      return {
+        items,
+        total,
+        // 榜单最多公开前 100 名
+        cursor: items.length >= size && page * size < Math.min(total, 100) ? String(page + 1) : "",
+        level: current,
+        levels,
+        mine: num(data.user_info?.rank) > 0 ? row(data.user_info) : undefined,
+      };
+    },
+
+    async creatorStats() {
+      requireCsrf();
+      const data = await get("/x/web/index/stat", {}, "创作数据加载失败", d.memberClient);
+      return CREATOR_METRICS.map(([key, label, trend]) => ({
+        key,
+        label,
+        trend,
+        total: num(data[`total_${key}`]),
+        inc: num(data[`incr_${key}`] ?? data[`inc_${key}`]),
+      }));
+    },
+
+    async creatorTrend(type) {
+      requireCsrf();
+      const data = await get("/x/web/data/pandect", { type }, "趋势加载失败", d.memberClient);
+      return arr(data)
+        .map((r) => ({ date: num(r.date_key), value: num(r.total_inc) }))
+        .sort((a, b) => a.date - b.date);
+    },
+
+    async loginLog() {
+      requireCsrf();
+      const data = await get(
+        "/x/member/web/login/log",
+        { jsonp: "jsonp", web_location: "333.33" },
+        "登录记录加载失败",
+      );
+      return arr(data.list)
+        .map((r) => ({ ip: str(r.ip), time: num(r.time), geo: str(r.geo) || "未知地点" }))
+        .sort((a, b) => b.time - a.time);
+    },
+
+    async upMedia(mid) {
+      const [lists, audios] = await Promise.all([
+        optional("/x/article/up/lists", { mid, sort: 0 }),
+        upAudios(mid, 1).catch(() => ({ items: [], cursor: "", total: 0 })),
+      ]);
+      return {
+        collections: arr(lists?.lists).map((l) => ({
+          id: num(l.id),
+          name: str(l.name) || "文集",
+          cover: l.image_url ? d.cover(String(l.image_url)) : "",
+          count: num(l.articles_count),
+          read: num(l.read),
+        })),
+        audios,
+      };
+    },
+
+    upAudios,
+
+    async audioMeta(sid) {
+      const [stat, tags, members] = await Promise.all(
+        ["stat", "tag", "member"].map((k) => optional(`${AUDIO_BASE}/${k}/song`, { sid })),
+      );
+      return {
+        play: num(stat?.play),
+        collect: num(stat?.collect),
+        comment: num(stat?.comment),
+        tags: [...new Set(arr(tags).map((t) => str(t.info)).filter(Boolean))],
+        members: arr(members)
+          .map((g) => ({
+            role: AUDIO_ROLES[num(g.type)] ?? "",
+            names: arr(g.list).map((m) => str(m.name)).filter(Boolean).join("、"),
+          }))
+          .filter((g) => g.role && g.names),
+      };
     },
   };
 }

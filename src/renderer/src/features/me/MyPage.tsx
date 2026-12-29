@@ -20,8 +20,10 @@ import { MyFollowPanel } from "./MyFollowPanel";
 import { MyAccountPanel } from "./MyAccountPanel";
 import { AccountExtras } from "@/components/extras/AccountExtras";
 import { AudioPlaylists } from "@/components/extras/MediaExtras";
+import { CreatorDashboard } from "@/components/extras/CreatorExtras";
 import { MyNotesPanel } from "@/components/extras/VideoExtras";
 import {
+  BarChart3,
   Bookmark,
   Crown,
   GraduationCap,
@@ -42,6 +44,7 @@ type MyTab =
   | "home"
   | "dynamics"
   | "videos"
+  | "stats"
   | "collections"
   | "favorites"
   | "follow"
@@ -75,6 +78,7 @@ const TABS: Array<{ id: MyTab; label: string; icon: typeof Home }> = [
   { id: "home", label: "主页", icon: Home },
   { id: "dynamics", label: "动态", icon: Radio },
   { id: "videos", label: "投稿", icon: Video },
+  { id: "stats", label: "数据", icon: BarChart3 },
   { id: "collections", label: "合集", icon: Layers },
   { id: "favorites", label: "收藏", icon: Bookmark },
   { id: "follow", label: "追更", icon: RefreshCw },
@@ -591,6 +595,7 @@ export function MyPage() {
             </div>
           )}
 
+          {tab === "stats" && <CreatorDashboard />}
           {tab === "notes" && <MyNotesPanel />}
 
           {visitedTabs.has("account") && (

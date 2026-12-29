@@ -39,7 +39,11 @@ import {
   setCookies,
 } from "../store/app-store";
 import { BILI_SPECIAL_FOLLOW_TAG_ID } from "@shared/types";
-import { createBiliExtras } from "./bili-extras";
+import {
+  createBiliExtras,
+  parseDynamicExtras,
+  parseSeasonExtras,
+} from "./bili-extras";
 import {
   collectionInvalidReason,
   isInvalidCollectionItem,
@@ -1613,6 +1617,7 @@ class BiliApiService {
     return createBiliExtras({
       client: this.client,
       liveClient: this.liveClient,
+      memberClient: this.memberClient,
       formatError: formatBiliApiError,
       image: (url) => this.normalizeBfsUrl(url),
       cover: (url) => this.normalizeVideoCoverUrl(url),
@@ -4485,7 +4490,11 @@ class BiliApiService {
           bvid: String(ep.bvid ?? ""),
           title,
           cover: String(ep.cover ?? "").replace(/^http:/, "https:"),
-          duration: Number(ep.duration) || 0,
+          // 番剧接口的时长单位是毫秒
+          duration:
+            kind === "bangumi"
+              ? Math.round((Number(ep.duration) || 0) / 1000)
+              : Number(ep.duration) || 0,
           badge: String(ep.badge ?? "").trim(),
         });
       }
@@ -4505,6 +4514,7 @@ class BiliApiService {
         Number(status.favored) === 1 ||
         status.favored === true,
       episodes,
+      extras: kind === "bangumi" ? parseSeasonExtras(result) : undefined,
     };
   }
 
@@ -12476,7 +12486,7 @@ class BiliApiService {
 
   async getTopicHead(topicId: number): Promise<TopicHead> {
     const res = await this.client.get("/x/topic/web/details/top", {
-      params: { topic_id: topicId },
+      params: { topic_id: topicId, source: "Web" },
       headers: { Referer: "https://www.bilibili.com/" },
       validateStatus: () => true,
     });
@@ -12484,15 +12494,19 @@ class BiliApiService {
       throw new Error((res.data?.message as string) || "话题信息加载失败");
     }
     const data = (res.data?.data ?? {}) as Record<string, unknown>;
-    const info = (data.topic_item ?? data.info ?? data) as Record<
+    const top = this.asPlainRecord(data.top_details) ?? data;
+    const info = (top.topic_item ?? top.info ?? top) as Record<
       string,
       unknown
     >;
     return {
       id: topicId,
-      name: String(info.name ?? info.topic_name ?? "").trim() || "话题",
+      name: String(info.name ?? info.topic_name ?? "").trim(),
       desc: String(info.description ?? info.desc ?? info.content ?? "").trim(),
-      favorited: Boolean(info.is_fav ?? info.fav ?? info.is_followed),
+      // fav 是收藏数，不是收藏状态
+      favorited: Boolean(info.is_fav ?? info.is_followed),
+      view: Number(info.view) || 0,
+      discuss: Number(info.discuss) || 0,
     };
   }
 
@@ -12589,6 +12603,9 @@ class BiliApiService {
     await this.ensureBuvid3();
     const params = await signParams({
       topic_id: topicId,
+      sort_by: 0,
+      page_size: 20,
+      source: "Web",
       timezone_offset: -480,
       platform: "web",
       features:
@@ -12606,11 +12623,15 @@ class BiliApiService {
     if (res.data?.code !== 0) {
       throw new Error((res.data?.message as string) || "话题加载失败");
     }
-    const data = res.data?.data as Record<string, unknown> | undefined;
+    const root = res.data?.data as Record<string, unknown> | undefined;
+    const data = this.asPlainRecord(root?.topic_card_list) ?? root;
     const rawItems =
       (data?.items as Record<string, unknown>[] | undefined) ?? [];
     const items = rawItems
-      .map((item) => this.normalizeSpaceDynamicItem(item))
+      .map((item) =>
+        item.topic_type ? this.asPlainRecord(item.dynamic_card_item) : item,
+      )
+      .map((item) => (item ? this.normalizeSpaceDynamicItem(item) : null))
       .filter((item): item is SpaceDynamicItem => item != null);
     return {
       items,
@@ -15023,6 +15044,7 @@ class BiliApiService {
       cvId,
       vote: attached.vote,
       lottery: attached.lottery,
+      extras: parseDynamicExtras(moduleDynamic, Boolean(attached.lottery)),
       hasLottery: Boolean(lotteryNode),
       lotteryText: lotteryNode
         ? this.extractRichTextNode(lotteryNode) || "互动抽奖"

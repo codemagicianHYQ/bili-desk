@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { UserCollectionItem } from "@shared/types";
+import { ChargeRanking } from "@/components/extras/SpaceExtras";
 import { UpSpaceCollectionsPanel } from "@/features/up/UpSpaceCollectionsPanel";
 import { formatUserSpaceError } from "@/lib/ipc-error";
 import { Zap } from "lucide-react";
@@ -47,11 +48,17 @@ export function UpSpaceChargePanel({
   }
 
   if (error) {
-    return <p className="text-sm text-red-400">{error}</p>;
+    return (
+      <ChargeRanking
+        key={mid}
+        mid={mid}
+        fallback={<p className="text-sm text-red-400">{error}</p>}
+      />
+    );
   }
 
   if (!hasExclusive) {
-    return (
+    const placeholder = (
       <div className="flex flex-col items-center gap-2 rounded-xl border border-border bg-card/60 px-6 py-10 text-center">
         <Zap className="h-8 w-8 text-amber-400" />
         <p className="text-sm font-medium">
@@ -62,7 +69,13 @@ export function UpSpaceChargePanel({
         </p>
       </div>
     );
+    return <ChargeRanking key={mid} mid={mid} fallback={placeholder} />;
   }
 
-  return <UpSpaceCollectionsPanel mid={mid} onlyCharge />;
+  return (
+    <div className="space-y-8">
+      <UpSpaceCollectionsPanel mid={mid} onlyCharge />
+      <ChargeRanking key={mid} mid={mid} fallback={null} />
+    </div>
+  );
 }

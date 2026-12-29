@@ -4,6 +4,7 @@ import { Disc3, Mic2 } from "lucide-react";
 import type { AudioSong } from "@shared/types";
 import { extra, Spinner, useExtra } from "@/components/extras/kit";
 import { AudioPlaylists } from "@/components/extras/MediaExtras";
+import { AudioMetaInfo } from "@/components/extras/SpaceExtras";
 import { PageBackHeader } from "@/components/layout/PageBackHeader";
 import { BiliImage } from "@/components/ui/bili-image";
 import { ErrorState } from "@/components/ui/content-unavailable";
@@ -49,6 +50,7 @@ function Player({ song }: { song: AudioSong }) {
           </div>
           <h1 className="mt-6 text-xl font-semibold">{song.title}</h1>
           {song.author && <p className="mt-1 text-sm text-white/70">{song.author}</p>}
+          <AudioMetaInfo sid={song.sid} />
           <div className="mt-6 w-full">
             {song.url ? (
               <audio

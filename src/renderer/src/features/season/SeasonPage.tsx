@@ -1,7 +1,13 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import type { SeasonDetail, SeasonEpisode, VideoPlayInfo } from "@shared/types";
 import { BangumiReviews } from "@/components/extras/BangumiExtras";
+import {
+  SeasonInfo,
+  SeasonRelated,
+  SeasonSections,
+  SeasonSeries,
+} from "@/components/extras/SeasonExtras";
 import { PageBackHeader } from "@/components/layout/PageBackHeader";
 import { VideoPlayer } from "@/components/video/VideoPlayer";
 import { BiliImage } from "@/components/ui/bili-image";
@@ -27,6 +33,8 @@ export function SeasonPage() {
   const [playError, setPlayError] = useState("");
   const [error, setError] = useState("");
   const [followBusy, setFollowBusy] = useState(false);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const playerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!Number.isFinite(numericId) || numericId <= 0) {
@@ -36,6 +44,7 @@ export function SeasonPage() {
     }
     let cancelled = false;
     setLoading(true);
+    scrollRef.current?.scrollTo({ top: 0 });
     setError("");
     setPlayInfo(null);
     void window.biliDesk.bili
@@ -43,11 +52,13 @@ export function SeasonPage() {
       .then((next) => {
         if (cancelled) return;
         setDetail(next);
+        const all = [
+          ...next.episodes,
+          ...(next.extras?.sections.flatMap((s) => s.episodes) ?? []),
+        ];
         const preferred =
-          by === "ep"
-            ? next.episodes.find((item) => item.epId === numericId)
-            : next.episodes[0];
-        setEpisode(preferred ?? next.episodes[0] ?? null);
+          by === "ep" ? all.find((item) => item.epId === numericId) : all[0];
+        setEpisode(preferred ?? all[0] ?? null);
       })
       .catch((err: unknown) => {
         if (!cancelled) setError(extractIpcErrorMessage(err) || "剧集加载失败");
@@ -97,7 +108,7 @@ export function SeasonPage() {
   return (
     <div className="flex h-full flex-col">
       <PageBackHeader fallback="/" label="返回" />
-      <div className="scrollbar-overlay min-h-0 flex-1 overflow-y-auto">
+      <div ref={scrollRef} className="scrollbar-overlay min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto max-w-5xl space-y-4 px-6 py-5">
           {loading && (
             <p className="flex items-center text-sm text-muted-foreground">
@@ -123,6 +134,9 @@ export function SeasonPage() {
                       评分 {detail.score.toFixed(1)}
                     </p>
                   )}
+                  {detail.extras && (
+                    <SeasonInfo title={detail.title} info={detail.extras} />
+                  )}
                   {detail.evaluate && (
                     <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
                       {detail.evaluate}
@@ -144,7 +158,7 @@ export function SeasonPage() {
                       : "追番"}
                 </button>
               </div>
-              <div className="aspect-video w-full overflow-hidden rounded-xl bg-black">
+              <div ref={playerRef} className="aspect-video w-full scroll-mt-4 overflow-hidden rounded-xl bg-black">
                 {playInfo && episode ? (
                   <VideoPlayer
                     className="h-full w-full"
@@ -161,6 +175,9 @@ export function SeasonPage() {
                   </div>
                 )}
               </div>
+              {detail.extras && (
+                <SeasonSeries current={detail.seasonId} series={detail.extras.series} />
+              )}
               <div
                 className={cn(
                   "grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4",
@@ -202,6 +219,20 @@ export function SeasonPage() {
                   </button>
                 ))}
               </div>
+              {detail.extras && (
+                <SeasonSections
+                  key={detail.seasonId}
+                  sections={detail.extras.sections}
+                  active={episode?.epId}
+                  onPick={(item) => {
+                    setEpisode(item);
+                    playerRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+                  }}
+                />
+              )}
+              {detail.mediaId ? (
+                <SeasonRelated key={`related-${detail.seasonId}`} seasonId={detail.seasonId} />
+              ) : null}
               {detail.mediaId ? (
                 <div className="pt-4">
                   <BangumiReviews mediaId={detail.mediaId} />

@@ -8,6 +8,7 @@ import {
   Minus,
   Plus,
   Search,
+  ShieldCheck,
   Smile,
   Wallet,
 } from "lucide-react";
@@ -15,6 +16,7 @@ import type { EmotePackageItem } from "@shared/types/extras";
 import { BiliImage } from "@/components/ui/bili-image";
 import { invalidateReplyEmotes } from "@/hooks/use-reply-emotes";
 import { cn } from "@/lib/utils";
+import { LoginLog } from "./CreatorExtras";
 import {
   Avatar,
   Empty,
@@ -327,15 +329,15 @@ export function EmoteManager({ onClose }: { onClose: () => void }) {
 
 export function AccountExtras({ mid }: { mid: number }) {
   const { data, error } = useExtra(String(mid), () => extra("accountAssets"));
-  const [open, setOpen] = useState<"" | "points" | "emotes">("");
+  const [open, setOpen] = useState<"" | "points" | "emotes" | "login">("");
   const show = (v: number | null | undefined) =>
     v != null ? v.toLocaleString() : data || error ? "--" : "…";
   const card =
-    "group relative flex items-center gap-4 overflow-hidden rounded-2xl border p-5 text-left";
+    "group relative flex items-center gap-3 overflow-hidden rounded-2xl border p-4 text-left";
 
   return (
     <div className="contents">
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         <div
           className={cn(
             card,
@@ -393,7 +395,26 @@ export function AccountExtras({ mid }: { mid: number }) {
           <div className="flex-1">
             <p className="text-sm font-semibold">表情包管理</p>
             <p className="mt-1 text-xs text-muted-foreground">
-              添加或移除评论表情包
+              管理评论表情包
+            </p>
+          </div>
+          <ChevronRight className="h-4 w-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+        </button>
+        <button
+          type="button"
+          onClick={() => setOpen("login")}
+          className={cn(
+            card,
+            "border-emerald-400/25 bg-gradient-to-br from-emerald-500/15 to-transparent transition-transform hover:-translate-y-0.5",
+          )}
+        >
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-500 text-white shadow-md shadow-emerald-500/25">
+            <ShieldCheck className="h-5 w-5" />
+          </span>
+          <div className="flex-1">
+            <p className="text-sm font-semibold">登录记录</p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              最近一周登录
             </p>
           </div>
           <ChevronRight className="h-4 w-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
@@ -403,6 +424,7 @@ export function AccountExtras({ mid }: { mid: number }) {
         <MedalWallSection mid={mid} own />
       </div>
       {open === "points" && <PointLog onClose={() => setOpen("")} />}
+      {open === "login" && <LoginLog onClose={() => setOpen("")} />}
       {open === "emotes" && <EmoteManager onClose={() => setOpen("")} />}
     </div>
   );

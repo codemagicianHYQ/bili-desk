@@ -1,4 +1,5 @@
 import type { AiProviderId } from "../ai-providers";
+import type { DynamicExtras, SeasonExtras } from "./extras";
 
 export type { AiProviderId };
 
@@ -374,6 +375,8 @@ export interface TopicHead {
   name: string;
   desc: string;
   favorited: boolean;
+  view?: number;
+  discuss?: number;
 }
 
 export interface TopicSuggest {
@@ -622,6 +625,7 @@ export interface SeasonDetail {
   score: number;
   followed: boolean;
   episodes: SeasonEpisode[];
+  extras?: SeasonExtras;
 }
 
 export interface ChannelVideoPage {
@@ -1640,6 +1644,7 @@ export interface SpaceDynamicItem {
   vote?: DynamicVoteCard;
   /** 正文下方的抽奖卡片 */
   lottery?: DynamicLotteryCard;
+  extras?: DynamicExtras;
   /** 正文带互动抽奖 */
   hasLottery?: boolean;
   /** 正文中互动抽奖入口的文字 */

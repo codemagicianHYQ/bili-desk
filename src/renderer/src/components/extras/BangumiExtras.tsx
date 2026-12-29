@@ -109,15 +109,21 @@ export function BangumiRanking({ types }: { types: Array<{ id: number; label: st
 
 export function BangumiReviews({ mediaId }: { mediaId: number }) {
   const [sort, setSort] = useState<"hot" | "new">("hot");
+  const [kind, setKind] = useState<"short" | "long">("short");
+  const [revealed, setRevealed] = useState<Set<number>>(() => new Set());
   const openUser = useOpenUser();
-  const list = usePaged(`${mediaId}:${sort}`, (c) => extra("bangumiReviews", mediaId, sort === "new", c), (r) => r.id);
+  const list = usePaged(`${mediaId}:${kind}:${sort}`, (c) => extra(kind === "long" ? "bangumiLongReviews" : "bangumiReviews", mediaId, sort === "new", c), (r) => r.id);
   return (
     <section className="space-y-4">
       <div className="flex items-center justify-between">
-        <h2 className="flex items-center gap-2 font-medium">
+        <h2 className="flex items-center gap-3 font-medium">
           <MessageSquareQuote className="h-4 w-4 text-primary" />
-          短评
-          {list.total > 0 && <span className="text-sm font-normal text-muted-foreground">{formatCount(list.total)}</span>}
+          {(["short", "long"] as const).map((k) => (
+            <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)} className={cn("transition-colors", kind === k ? "text-foreground" : "text-muted-foreground hover:text-foreground")}>
+              {k === "short" ? "短评" : "长评"}
+              {kind === k && list.total > 0 && <span className="ml-1.5 text-sm font-normal text-muted-foreground">{formatCount(list.total)}</span>}
+            </button>
+          ))}
         </h2>
         <Segmented value={sort} onChange={setSort} options={[{ id: "hot", label: "默认" }, { id: "new", label: "最新" }]} />
       </div>
@@ -139,7 +145,24 @@ export function BangumiReviews({ mediaId }: { mediaId: number }) {
                 </div>
               </div>
             </div>
-            <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-relaxed text-foreground/90">{r.content}</p>
+            {r.articleId ? (
+              <div className="mt-3">
+                <Link to={`/article/${r.articleId}`} className="font-medium leading-snug hover:text-primary">
+                  {r.spoiler && <span className="mr-1.5 rounded bg-orange-500/15 px-1.5 py-0.5 align-middle text-[10px] text-orange-500">含剧透</span>}
+                  {r.title}
+                </Link>
+                {r.spoiler && !revealed.has(r.id) ? (
+                  <button type="button" onClick={() => setRevealed(new Set(revealed).add(r.id))} className="mt-2 block w-full rounded-lg bg-secondary/60 py-4 text-xs text-muted-foreground hover:text-foreground">
+                    这篇长评可能包含剧透，点击展开
+                  </button>
+                ) : (
+                  <p className="mt-2 line-clamp-4 break-words text-sm leading-relaxed text-muted-foreground">{r.content}</p>
+                )}
+                <Link to={`/article/${r.articleId}`} className="mt-2 inline-block text-xs text-primary hover:underline">阅读全文</Link>
+              </div>
+            ) : (
+              <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-relaxed text-foreground/90">{r.content}</p>
+            )}
             <p className="mt-3 flex items-center gap-2 text-xs text-muted-foreground">
               <span>{r.time}</span>
               {r.progress && <span>· {r.progress}</span>}
@@ -153,7 +176,7 @@ export function BangumiReviews({ mediaId }: { mediaId: number }) {
           </article>
         ))}
       </div>
-      <PagedFooter list={list} empty="还没有短评" icon={MessageSquareQuote} />
+      <PagedFooter list={list} empty={kind === "long" ? "还没有长评" : "还没有短评"} icon={MessageSquareQuote} />
     </section>
   );
 }

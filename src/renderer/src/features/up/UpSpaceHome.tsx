@@ -12,6 +12,7 @@ import { VideoCard } from "@/components/video/VideoCard";
 import { cn } from "@/lib/utils";
 import { ChevronRight, FileText, Folder, Megaphone } from "lucide-react";
 import { MedalWallSection } from "@/components/extras/AccountExtras";
+import { UpMediaSections, useUpMedia } from "@/components/extras/SpaceExtras";
 
 function SectionHead({
   title,
@@ -167,6 +168,10 @@ export function UpSpaceHome({
     };
   }, [mid]);
 
+  const media = useUpMedia(mid);
+  const hasMedia = Boolean(
+    media.data?.collections.length || media.data?.audios.items.length,
+  );
   const likes = showcase?.likes ?? [];
   const hasShowcase = Boolean(
     showcase?.top ||
@@ -176,10 +181,10 @@ export function UpSpaceHome({
       showcase?.notice,
   );
 
-  if (!hasVideo && !hasOpus && !hasCollection && !hasShowcase) {
+  if (!hasVideo && !hasOpus && !hasCollection && !hasShowcase && !hasMedia) {
     return (
       <p className="text-sm text-muted-foreground">
-        {showcaseLoading ? "加载主页..." : "该 UP 暂无公开的主页内容"}
+        {showcaseLoading || (!media.data && !media.error) ? "加载主页..." : "该 UP 暂无公开的主页内容"}
       </p>
     );
   }
@@ -295,6 +300,8 @@ export function UpSpaceHome({
           </div>
         </section>
       )}
+
+      <UpMediaSections key={mid} mid={mid} data={media.data} />
 
       <RecentSection
         title="最近投币的视频"

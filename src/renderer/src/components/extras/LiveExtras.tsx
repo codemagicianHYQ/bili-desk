@@ -1,9 +1,16 @@
 import { useEffect, useRef, useState } from "react";
-import { Anchor, Check, HeartHandshake, Lock, Palette } from "lucide-react";
+import { Anchor, Check, Flame, HeartHandshake, Lock, Palette } from "lucide-react";
+import type { LiveRankKind } from "@shared/types/extras";
 import { cn, formatCount } from "@/lib/utils";
 import { Avatar, extra, Medal, PagedFooter, RankNo, Retry, Spinner, useExtra, useOpenUser, usePaged } from "./kit";
 
-export type LiveTab = "chat" | "guard" | "fans";
+export type LiveTab = "chat" | LiveRankKind;
+
+const RANKS = {
+  online: { name: "在线观众", Icon: Flame, bg: "from-orange-500/15", fg: "text-orange-500", empty: "暂时没有在线观众" },
+  guard: { name: "大航海", Icon: Anchor, bg: "from-sky-500/15", fg: "text-sky-500", empty: "还没有大航海成员" },
+  fans: { name: "粉丝团", Icon: HeartHandshake, bg: "from-pink-500/15", fg: "text-pink-500", empty: "还没有粉丝团成员" },
+};
 
 const GUARDS: Record<number, [string, string]> = {
   1: ["总督", "bg-orange-500/15 text-orange-500"],
@@ -12,9 +19,9 @@ const GUARDS: Record<number, [string, string]> = {
 };
 
 export function LiveTabs({ value, onChange }: { value: LiveTab; onChange: (t: LiveTab) => void }) {
-  const tabs: Array<[LiveTab, string]> = [["chat", "互动"], ["guard", "大航海"], ["fans", "粉丝团"]];
+  const tabs: Array<[LiveTab, string]> = [["chat", "互动"], ["online", "在线榜"], ["guard", "大航海"], ["fans", "粉丝团"]];
   return (
-    <div role="tablist" className="grid shrink-0 grid-cols-3 border-b border-border">
+    <div role="tablist" className="grid shrink-0 grid-cols-4 border-b border-border">
       {tabs.map(([id, label]) => (
         <button
           key={id}
@@ -31,25 +38,24 @@ export function LiveTabs({ value, onChange }: { value: LiveTab; onChange: (t: Li
   );
 }
 
-export function LiveRankList({ kind, roomId, uid }: { kind: "guard" | "fans"; roomId: number; uid: number }) {
+export function LiveRankList({ kind, roomId, uid }: { kind: LiveRankKind; roomId: number; uid: number }) {
   const openUser = useOpenUser();
-  const list = usePaged(`${kind}:${uid}`, (c) => extra("liveRank", kind, roomId, uid, Number(c) || 1), (r) => r.mid);
-  const guard = kind === "guard";
-  const Icon = guard ? Anchor : HeartHandshake;
+  const list = usePaged(`${kind}:${uid}`, (c) => extra("liveRank", kind, roomId, uid, Number(c) || 1), (r) => r.mid || -r.rank);
+  const { name, Icon, bg, fg, empty } = RANKS[kind];
   return (
     <div className="min-h-0 flex-1 overflow-y-auto p-2">
       {list.total > 0 && (
-        <div className={cn("mb-2 flex items-center gap-2 rounded-xl bg-gradient-to-r to-transparent px-3 py-2.5 text-xs", guard ? "from-sky-500/15" : "from-pink-500/15")}>
-          <Icon className={cn("h-4 w-4", guard ? "text-sky-500" : "text-pink-500")} />
+        <div className={cn("mb-2 flex items-center gap-2 rounded-xl bg-gradient-to-r to-transparent px-3 py-2.5 text-xs", bg)}>
+          <Icon className={cn("h-4 w-4", fg)} />
           <span>
-            {guard ? "大航海" : "粉丝团"} <b className="text-sm">{formatCount(list.total)}</b> 人
+            {name} <b className="text-sm">{formatCount(list.total)}</b> 人
           </span>
         </div>
       )}
       {list.items.map((r) => {
         const g = GUARDS[r.guardLevel];
         return (
-          <button key={r.mid} type="button" onClick={() => openUser(r.mid)} className="flex w-full items-center gap-2.5 rounded-xl px-2 py-2 text-left transition-colors hover:bg-secondary/60">
+          <button key={r.mid || -r.rank} type="button" onClick={() => openUser(r.mid)} className="flex w-full items-center gap-2.5 rounded-xl px-2 py-2 text-left transition-colors hover:bg-secondary/60">
             <RankNo rank={r.rank} />
             <Avatar src={r.face} className="h-8 w-8" />
             <div className="min-w-0 flex-1">
@@ -63,7 +69,7 @@ export function LiveRankList({ kind, roomId, uid }: { kind: "guard" | "fans"; ro
           </button>
         );
       })}
-      <PagedFooter list={list} empty={guard ? "还没有大航海成员" : "还没有粉丝团成员"} icon={Icon} />
+      <PagedFooter list={list} empty={empty} icon={Icon} />
     </div>
   );
 }

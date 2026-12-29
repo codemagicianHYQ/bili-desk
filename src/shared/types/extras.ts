@@ -1,6 +1,7 @@
 import type {
   ArchiveNote,
   CommentItem,
+  SeasonEpisode,
   UserRelationListPage,
   VideoItem,
 } from "./index";
@@ -76,7 +77,112 @@ export interface BangumiReview {
   time: string;
   progress: string;
   likes: number;
+  /** 长评 */
+  title?: string;
+  articleId?: number;
+  spoiler?: boolean;
 }
+
+export interface BangumiBrief {
+  seasonId: number;
+  title: string;
+  cover: string;
+  badge: string;
+  badgeColor: string;
+  rating: string;
+  desc: string;
+}
+
+export interface SeasonExtras {
+  tags: string[];
+  actors: string;
+  staff: string;
+  series: Array<{ seasonId: number; title: string }>;
+  sections: Array<{ id: number; title: string; episodes: SeasonEpisode[] }>;
+}
+
+export interface DynamicReserveCard {
+  rid: number;
+  title: string;
+  when: string;
+  countText: string;
+  total: number;
+  /** 1 未预约，2 已预约 */
+  status: number;
+  mode: "toggle" | "jump" | "none";
+  disabled: boolean;
+  checkText: string;
+  uncheckText: string;
+  jumpUrl: string;
+}
+
+export interface DynamicLinkCard {
+  kind: "video" | "common";
+  head: string;
+  title: string;
+  desc: string;
+  cover: string;
+  duration: string;
+  jumpUrl: string;
+  buttonText: string;
+}
+
+export interface DynamicExtras {
+  topic?: { id: number; name: string };
+  reserve?: DynamicReserveCard;
+  link?: DynamicLinkCard;
+}
+
+export interface ChargeRankItem extends ExtraUser {
+  rank: number;
+  days: number;
+}
+
+export interface ChargeRank extends ExtraPage<ChargeRankItem> {
+  level: number;
+  levels: Array<{ id: number; name: string; price: number; total: number }>;
+  mine?: ChargeRankItem;
+}
+
+export interface CreatorMetric {
+  key: string;
+  label: string;
+  total: number;
+  inc: number;
+  /** 趋势接口的 type，0 表示没有趋势 */
+  trend: number;
+}
+
+export interface UpMedia {
+  collections: Array<{
+    id: number;
+    name: string;
+    cover: string;
+    count: number;
+    read: number;
+  }>;
+  audios: ExtraPage<UpAudio>;
+}
+
+export interface UpAudio extends AudioBrief {
+  play: number;
+}
+
+export interface AudioMeta {
+  play: number;
+  collect: number;
+  comment: number;
+  tags: string[];
+  members: Array<{ role: string; names: string }>;
+}
+
+export interface LoginRecord {
+  ip: string;
+  time: number;
+  geo: string;
+}
+
+export type LiveRankKind = "online" | "guard" | "fans";
 
 export interface MedalBadge {
   name: string;
@@ -185,6 +291,12 @@ export interface BiliExtrasApi {
     mentions?: Array<{ mid: number; name: string }>,
   ): Promise<LotteryDetail>;
   cancelLotteryReserve(id: string): Promise<LotteryDetail>;
+  toggleReserve(
+    rid: number,
+    dynamicId: string,
+    status: number,
+    total: number,
+  ): Promise<{ status: number; total: number; countText: string }>;
   relations(
     mid: number,
     mode: "same" | "friends" | "search",
@@ -197,9 +309,15 @@ export interface BiliExtrasApi {
     latest: boolean,
     cursor: string,
   ): Promise<ExtraPage<BangumiReview>>;
+  bangumiLongReviews(
+    mediaId: number,
+    latest: boolean,
+    cursor: string,
+  ): Promise<ExtraPage<BangumiReview>>;
+  bangumiRelated(seasonId: number): Promise<BangumiBrief[]>;
   regionFeed(regionId: number, page: number): Promise<VideoItem[]>;
   liveRank(
-    kind: "guard" | "fans",
+    kind: LiveRankKind,
     roomId: number,
     uid: number,
     page: number,
@@ -242,6 +360,14 @@ export interface BiliExtrasApi {
     page: number,
   ): Promise<ExtraPage<{ point: number; time: number; remark: string }>>;
   medalWall(mid: number): Promise<MedalWallItem[]>;
+  /** level 为 0 时取默认档位，-1 取本月自定义充电榜 */
+  chargeRank(mid: number, level: number, page: number): Promise<ChargeRank>;
+  creatorStats(): Promise<CreatorMetric[]>;
+  creatorTrend(type: number): Promise<Array<{ date: number; value: number }>>;
+  loginLog(): Promise<LoginRecord[]>;
+  upMedia(mid: number): Promise<UpMedia>;
+  upAudios(mid: number, page: number): Promise<ExtraPage<UpAudio>>;
+  audioMeta(sid: number): Promise<AudioMeta>;
 }
 
 export type BiliExtraCall = <K extends keyof BiliExtrasApi>(

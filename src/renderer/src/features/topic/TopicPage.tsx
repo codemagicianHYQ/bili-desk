@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { formatDisplayedError } from "@/lib/ipc-error";
 import { useParams, useSearchParams } from "react-router-dom";
 import type { SpaceDynamicItem, TopicHead } from "@shared/types";
+import { bigCount } from "@/components/extras/kit";
 import { DynamicFeedCard } from "@/components/dynamic/DynamicFeedCard";
 import { PageBackHeader } from "@/components/layout/PageBackHeader";
 import { ErrorState } from "@/components/ui/content-unavailable";
@@ -36,7 +37,11 @@ export function TopicPage() {
         );
         offsetRef.current = page.offset;
         setHasMore(page.hasMore);
-        setItems((prev) => (append ? [...prev, ...page.items] : page.items));
+        setItems((prev) => {
+          if (!append) return page.items;
+          const seen = new Set(prev.map((item) => item.id));
+          return [...prev, ...page.items.filter((item) => !seen.has(item.id))];
+        });
       } catch (err) {
         setError(formatDisplayedError(err, undefined, "话题加载失败"));
       } finally {
@@ -69,10 +74,16 @@ export function TopicPage() {
                   {head.desc}
                 </p>
               ) : null}
+              {head?.view ? (
+                <p className="mt-1.5 text-xs text-muted-foreground">
+                  {bigCount(head.view)}浏览
+                  {head.discuss ? ` · ${bigCount(head.discuss)}讨论` : ""}
+                </p>
+              ) : null}
             </div>
             <button
               type="button"
-              disabled={favBusy}
+              disabled={favBusy || !head}
               className="shrink-0 rounded-full bg-primary/15 px-3 py-1.5 text-sm text-primary"
               onClick={() => {
                 if (!head) return;

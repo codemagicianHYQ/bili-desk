@@ -4,6 +4,11 @@ import type {
   DynamicVoteCard,
   SpaceDynamicItem,
 } from "@shared/types";
+import {
+  DynamicLinkView,
+  DynamicReserveView,
+  DynamicTopicChip,
+} from "@/components/extras/DynamicCards";
 import { LotteryDialog, LotteryPanel, lotteryTarget } from "@/components/extras/LotteryPanel";
 import { formatDisplayedError } from "@/lib/ipc-error";
 import { openBiliHref } from "@/lib/open-bili-href";
@@ -270,12 +275,14 @@ export function DynamicAttachCards({
 }) {
   const target = lotteryTarget(item);
   const inline = voteMode === "detail" && target;
-  if (!item.vote && !item.lottery && !inline) return null;
+  const { topic, reserve, link } = item.extras ?? {};
+  if (!item.vote && !item.lottery && !inline && !item.extras) return null;
   const compact = item.lottery ? (
     <DynamicLotteryCardView lottery={item.lottery} target={target} />
   ) : null;
   return (
     <div className="space-y-2 empty:hidden">
+      {topic ? <DynamicTopicChip topic={topic} /> : null}
       {item.vote ? (
         <DynamicVoteCardView
           key={item.vote.voteId}
@@ -284,6 +291,10 @@ export function DynamicAttachCards({
         />
       ) : null}
       {inline ? <LotteryPanel {...target} fallback={compact} /> : compact}
+      {reserve ? (
+        <DynamicReserveView key={reserve.rid} card={reserve} dynamicId={item.id} />
+      ) : null}
+      {link ? <DynamicLinkView card={link} /> : null}
     </div>
   );
 }
