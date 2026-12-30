@@ -12,6 +12,7 @@ import { FollowActionButton } from "@/components/video/FollowActionButton";
 import { formatCount } from "@/lib/utils";
 import { useAppStore } from "@/stores/app-store";
 import { upProfileCache, upRelationCache } from "@/lib/session-data-cache";
+import { IS_MOBILE } from "@/lib/platform";
 
 interface UpOwnerCardProps {
   mid: number;
@@ -60,7 +61,7 @@ export function UpOwnerCard({ mid, name, face, trailing }: UpOwnerCardProps) {
 
   return (
     <div className="space-y-2">
-      <div className="m-owner flex flex-wrap items-center gap-3 rounded-xl border border-border bg-secondary/20 p-4">
+      <div className="m-owner flex flex-wrap items-center gap-3 rounded-xl border border-border bg-secondary/20 p-4 transition-colors duration-200">
         <Link
           to={`/up/${mid}`}
           className="flex min-w-0 flex-1 items-center gap-3 transition-opacity hover:opacity-80"
@@ -105,7 +106,13 @@ export function UpOwnerCard({ mid, name, face, trailing }: UpOwnerCardProps) {
           </div>
         </Link>
 
-        <div className="ml-auto flex flex-wrap items-center gap-2">
+        <div
+          className={
+            IS_MOBILE
+              ? "flex w-full flex-nowrap items-center justify-end gap-2"
+              : "ml-auto flex flex-wrap items-center gap-2"
+          }
+        >
           {currentMid !== mid && (
             <FollowActionButton
               mid={mid}

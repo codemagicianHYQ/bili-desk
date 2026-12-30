@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { Play } from "lucide-react";
+import { isPhoneWidth } from "@/lib/platform";
 import type { RecommendDislikeReason, VideoItem } from "@shared/types";
 import { cn, formatCount, formatDuration, formatPubdate } from "@/lib/utils";
 import { BiliImage } from "@/components/ui/bili-image";
@@ -69,6 +70,11 @@ export function VideoCard({
           <span className="absolute bottom-2 right-2 z-[1] rounded bg-black/70 px-1.5 py-0.5 text-xs text-white">
             {formatDuration(video.duration)}
           </span>
+          {video.selfOnly ? (
+            <span className="absolute left-2 top-2 z-[1] rounded bg-black/70 px-1.5 py-0.5 text-[10px] text-white">
+              仅自己可见
+            </span>
+          ) : null}
           {showProgress && (
             <div className="absolute inset-x-0 bottom-0 z-[2] h-0.5 bg-black/35">
               <div
@@ -98,13 +104,14 @@ export function VideoCard({
             <div className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden">
               <span
                 className={cn(
-                  "truncate",
+                  "min-w-0 flex-1 truncate",
                   showFollowedBadge && "font-medium text-primary",
                 )}
+                title={showFollowedBadge ? `${video.owner.name} · 已关注` : video.owner.name}
               >
                 {video.owner.name}
               </span>
-              {showFollowedBadge && (
+              {showFollowedBadge && !isPhoneWidth() && (
                 <Badge
                   variant="default"
                   className="shrink-0 px-1.5 py-0 text-[10px] leading-4"
@@ -114,8 +121,10 @@ export function VideoCard({
               )}
               {video.pubdate > 0 && (
                 <>
-                  <span className="shrink-0 text-muted-foreground/50">·</span>
-                  <span className="shrink-0">
+                  <span className="m-card-date shrink-0 text-muted-foreground/50">
+                    ·
+                  </span>
+                  <span className="m-card-date shrink-0">
                     {formatPubdate(video.pubdate)}
                   </span>
                 </>

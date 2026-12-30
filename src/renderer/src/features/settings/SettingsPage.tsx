@@ -1,4 +1,4 @@
-import { IS_MOBILE } from "@/lib/platform";
+import { IS_MOBILE, IS_WEB } from "@/lib/platform";
 import { GesturesPanel } from "@/mobile/GesturesPanel";
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
@@ -32,7 +32,11 @@ const GITHUB_REPO = {
   name: "bili-desk",
   fullName: "codemagicianHYQ/bili-desk",
   url: "https://github.com/codemagicianHYQ/bili-desk",
-  description: IS_MOBILE ? "B 站第三方客户端，开源可共建。" : "B 站 Windows 第三方桌面客户端，开源可共建。",
+  description: IS_MOBILE
+    ? "B 站第三方客户端，开源可共建。"
+    : IS_WEB
+      ? "B 站第三方网页客户端，开源可共建。"
+      : "B 站 Windows 第三方桌面客户端，开源可共建。",
 };
 
 const GITHUB_AUTHOR = {
@@ -117,7 +121,10 @@ export function SettingsPage() {
         <p className="m-hide mb-3 px-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
           设置
         </p>
-        <SlidingTrack activeId={section} className="m-row flex flex-col gap-0.5">
+        <SlidingTrack
+          activeId={section}
+          className="m-row flex flex-col gap-0.5"
+        >
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = section === item.id;
@@ -337,7 +344,8 @@ export function SettingsPage() {
             </section>
           )}
 
-          {section === "shortcuts" && (IS_MOBILE ? <GesturesPanel /> : <ShortcutsPanel />)}
+          {section === "shortcuts" &&
+            (IS_MOBILE ? <GesturesPanel /> : <ShortcutsPanel />)}
 
           {section === "privacy" && (
             <section className="rounded-xl border border-border bg-card/60 px-5">
@@ -381,16 +389,26 @@ export function SettingsPage() {
               <section className="rounded-xl border border-border bg-card/60 px-5 text-sm">
                 <SettingRow
                   title="版本"
-                  description={IS_MOBILE ? "B 站第三方安卓客户端" : "B 站 Windows 第三方客户端原型"}
+                  description={
+                    IS_MOBILE
+                      ? "B 站第三方安卓客户端"
+                      : IS_WEB
+                        ? "B 站第三方网页客户端"
+                        : "B 站 Windows 第三方客户端原型"
+                  }
                 >
-                  <span className="text-sm text-muted-foreground">{IS_MOBILE ? "0.3.19" : "0.3.6"}</span>
+                  <span className="text-sm text-muted-foreground">0.3.19</span>
                 </SettingRow>
                 <div className="py-4 text-muted-foreground">
                   <p className="mb-2 text-sm font-medium text-foreground">
                     核心能力
                   </p>
                   <p className="text-xs leading-relaxed">
-                    {IS_MOBILE ? "收藏夹二级分类 · 关注 UP AI/规则分组 · 简洁移动端 UI" : "收藏夹二级分类 · 关注 UP AI/规则分组 · 简洁桌面 UI"}
+                    {IS_MOBILE
+                      ? "收藏夹二级分类 · 关注 UP AI/规则分组 · 简洁移动端 UI"
+                      : IS_WEB
+                        ? "收藏夹二级分类 · 关注 UP AI/规则分组 · 与桌面端同一套界面"
+                        : "收藏夹二级分类 · 关注 UP AI/规则分组 · 简洁桌面 UI"}
                   </p>
                 </div>
               </section>

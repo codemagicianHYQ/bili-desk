@@ -14,6 +14,7 @@ import {
 } from "@shared/types";
 import { useFollowingStore, type TagListCache } from "@/stores/following-store";
 import { UpGroupTree } from "@/components/taxonomy/UpGroupTree";
+import { AppSelect } from "@/components/ui/app-select";
 import { Button } from "@/components/ui/button";
 import { UpRelationListPanel } from "@/features/up/UpRelationListPanel";
 import { useAppStore } from "@/stores/app-store";
@@ -981,7 +982,7 @@ export function FollowingPage() {
       </div>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2 text-xs text-muted-foreground">
+        <div className="m-follow-tools flex flex-wrap items-center gap-2 border-b border-border px-4 py-2 text-xs text-muted-foreground">
           <FollowingSearch
             className="m-grow-full w-full max-w-sm flex-1"
             followings={allFollowings}
@@ -990,7 +991,7 @@ export function FollowingPage() {
             loading={followingsLoading}
             onPickLocal={handleSearchPick}
           />
-          <div className="min-w-0 flex-1 truncate">
+          <div className="m-follow-status min-w-0 flex-1 truncate">
             {portraitOpen ? (
               <>领域画像：一个点是一个方向，放大后拆成更细的领域和具体 UP</>
             ) : isLocalMode ? (
@@ -1050,19 +1051,13 @@ export function FollowingPage() {
           {!portraitOpen && (
             <label className="flex shrink-0 items-center gap-1.5">
               排序
-              <select
+              <AppSelect
                 value={upSort}
-                onChange={(event) =>
-                  changeSort(event.target.value as FollowingSort)
-                }
+                title="排序"
+                options={SORT_OPTIONS}
+                onChange={(value) => changeSort(value as FollowingSort)}
                 className="h-7 rounded-md border border-border bg-background/70 px-2 text-xs text-foreground outline-none focus:ring-2 focus:ring-primary/30"
-              >
-                {SORT_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
+              />
             </label>
           )}
         </div>

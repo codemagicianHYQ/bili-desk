@@ -1,4 +1,4 @@
-import { isPhoneWidth } from "@/lib/platform";
+import { IS_MOBILE, isPhoneWidth } from "@/lib/platform";
 import { formatDisplayedError } from "@/lib/ipc-error";
 import {
   useCallback,
@@ -24,6 +24,7 @@ import {
 } from "@/components/video/charge-badge";
 import { Button } from "@/components/ui/button";
 import { SlidingTrack } from "@/components/ui/sliding-track";
+import { AppDateField } from "@/components/ui/app-date-field";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { PaginationBar } from "@/components/ui/pagination-bar";
 import { savePlaybackProgress } from "@/lib/playback-progress";
@@ -801,7 +802,7 @@ export function HistoryPage() {
             <SlidingTrack
               activeId={tab}
               indicator="underline"
-              className="flex flex-wrap items-center gap-1"
+              className="m-chips flex flex-wrap items-center gap-1"
             >
               {TABS.map((option) => (
                 <button
@@ -890,7 +891,7 @@ export function HistoryPage() {
         </div>
 
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <div className="flex min-w-[220px] flex-1 items-center gap-2 rounded-md border border-border bg-background px-2">
+          <div className="m-search-grow flex min-w-[220px] flex-1 items-center gap-2 rounded-md border border-border bg-background px-2">
             <Search className="h-3.5 w-3.5 text-muted-foreground" />
             <input
               value={searchInput}
@@ -984,21 +985,21 @@ export function HistoryPage() {
                 </FilterChip>
               ))}
               <span className="ml-1 text-muted-foreground">自定义</span>
-              <input
-                type="date"
+              <AppDateField
                 value={fromDate}
-                onChange={(event) => {
-                  setFromDate(event.target.value);
+                aria-label="开始日期"
+                onChange={(value) => {
+                  setFromDate(value);
                   setTimePreset("custom");
                 }}
                 className="h-7 rounded-md border border-border bg-background px-1.5 text-xs"
               />
               <span className="text-muted-foreground">至</span>
-              <input
-                type="date"
+              <AppDateField
                 value={toDate}
-                onChange={(event) => {
-                  setToDate(event.target.value);
+                aria-label="结束日期"
+                onChange={(value) => {
+                  setToDate(value);
                   setTimePreset("custom");
                 }}
                 className="h-7 rounded-md border border-border bg-background px-1.5 text-xs"
@@ -1103,7 +1104,12 @@ export function HistoryPage() {
           disableNext={!hasMore}
           onPageChange={(next) => void fetchPage(next)}
           info={
-            totalKnown ? (
+            IS_MOBILE ? (
+              <>
+                第 {page}
+                {totalKnown ? ` / ${discoveredPages}` : ""} 页 · {items.length} 条
+              </>
+            ) : totalKnown ? (
               <>
                 第 {page} / {discoveredPages} 页 · 本页 {items.length} 条
                 <span className="ml-1 text-muted-foreground/70">

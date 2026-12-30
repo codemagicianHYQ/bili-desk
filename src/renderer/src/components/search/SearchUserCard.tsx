@@ -65,7 +65,7 @@ export function SearchUserCard({
         <div className="flex flex-wrap items-center gap-2">
           <Link
             to={`/up/${user.mid}`}
-            className="truncate text-sm font-medium hover:text-primary"
+            className="min-w-0 truncate text-sm font-medium hover:text-primary"
           >
             {user.name}
           </Link>

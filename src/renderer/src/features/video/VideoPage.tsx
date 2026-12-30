@@ -1,7 +1,7 @@
-import { IS_MOBILE } from "@/lib/platform";
+import { canGoBack, IS_MOBILE } from "@/lib/platform";
 import { MobileDanmakuBar } from "@/mobile/MobileDanmakuBar";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import type {
   VideoDetail,
   VideoPlayInfo,
@@ -36,6 +36,7 @@ import {
   writeQualityPref,
 } from "@/components/video/quality-pref";
 import {
+  ArrowLeft,
   ArrowUp,
   BadgeCheck,
   Check,
@@ -47,7 +48,7 @@ import {
   Zap,
 } from "lucide-react";
 
-type BelowTab = "comments" | "related";
+type BelowTab = "intro" | "comments" | "related";
 
 interface VideoPageProps {
   bvid: string;
@@ -61,6 +62,7 @@ function parsePositiveInt(raw: string | null): number | undefined {
 }
 
 export function VideoPage({ bvid, active = true }: VideoPageProps) {
+  const navigate = useNavigate();
   const scrollRef = useRef<HTMLDivElement>(null);
   const [searchParams, setSearchParams] = useSearchParams();
   const [video, setVideo] = useState<VideoDetail | null>(null);
@@ -77,7 +79,9 @@ export function VideoPage({ bvid, active = true }: VideoPageProps) {
   const [resumeCancelled, setResumeCancelled] = useState(false);
   const [showBackToTop, setShowBackToTop] = useState(false);
   const [onlineLabel, setOnlineLabel] = useState("");
-  const [belowTab, setBelowTab] = useState<BelowTab>("comments");
+  const [belowTab, setBelowTab] = useState<BelowTab>(
+    IS_MOBILE ? "intro" : "comments",
+  );
   const [bvidCopied, setBvidCopied] = useState(false);
   const [previewEnded, setPreviewEnded] = useState(false);
   const [previewSeconds, setPreviewSeconds] = useState(0);
@@ -100,7 +104,7 @@ export function VideoPage({ bvid, active = true }: VideoPageProps) {
 
   useEffect(() => {
     setResumeCancelled(false);
-    setBelowTab("comments");
+    setBelowTab(IS_MOBILE ? "intro" : "comments");
     setBvidCopied(false);
     setPreviewEnded(false);
     setPreviewSeconds(0);
@@ -434,6 +438,19 @@ export function VideoPage({ bvid, active = true }: VideoPageProps) {
           <div className="bili-watch-column bili-watch-player-wrap mx-auto flex h-full w-full shrink-0 flex-col px-4 pt-3 lg:px-6">
             <div className="bili-watch-player-card flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-card">
               <div className="relative z-0 min-h-0 flex-1 bg-black">
+                {IS_MOBILE && (
+                  <button
+                    type="button"
+                    className="m-player-back"
+                    aria-label="返回"
+                    onClick={() => {
+                      if (canGoBack()) navigate(-1);
+                      else navigate("/");
+                    }}
+                  >
+                    <ArrowLeft className="h-5 w-5" />
+                  </button>
+                )}
                 {playInfo && selectedCid ? (
                   <VideoPlayer
                     className="h-full w-full [&_video]:h-full [&_video]:w-full [&_video]:object-contain"
@@ -451,11 +468,7 @@ export function VideoPage({ bvid, active = true }: VideoPageProps) {
                     onError={handlePlayerError}
                     onWatchFromStart={handleWatchFromStart}
                     seekAt={seekAt}
-                    timelineDuration={
-                      video.charge && !video.charge.unlocked
-                        ? video.duration
-                        : undefined
-                    }
+                    timelineDuration={video.duration || undefined}
                     onPreviewBoundary={setPreviewEnded}
                     onPreviewLength={setPreviewSeconds}
                   />
@@ -502,10 +515,15 @@ export function VideoPage({ bvid, active = true }: VideoPageProps) {
                 )}
               </div>
 
-              {IS_MOBILE && selectedCid ? <MobileDanmakuBar bvid={bvid} cid={selectedCid} /> : null}
+              {IS_MOBILE && selectedCid ? (
+                <MobileDanmakuBar bvid={bvid} cid={selectedCid} />
+              ) : null}
               <div
                 data-watch-actions
-                className="relative z-20 shrink-0 space-y-2 border-t border-border px-4 py-2"
+                className={cn(
+                  "relative z-20 shrink-0 space-y-2 border-t border-border px-4 py-2",
+                  IS_MOBILE && "hidden",
+                )}
               >
                 <div className="flex min-w-0 items-start gap-3">
                   <div className="min-w-0 flex-1 space-y-1">
@@ -559,155 +577,245 @@ export function VideoPage({ bvid, active = true }: VideoPageProps) {
           </div>
 
           <div className="bili-watch-column mx-auto w-full space-y-6 px-4 py-4 lg:px-6">
-            <UpOwnerCard
-              mid={video.owner.mid}
-              name={video.owner.name}
-              face={video.owner.face}
-              trailing={
-                <WatchLaterButton
-                  aid={video.aid}
-                  bvid={video.bvid}
-                  video={video}
-                  variant="inline"
-                />
-              }
-            />
-
-            {video.staff && video.staff.length > 0 && (
-              <div className="flex flex-wrap gap-3">
-                {video.staff.map((member) => (
-                  <Link
-                    key={`${member.mid}-${member.title}`}
-                    to={`/up/${member.mid}`}
-                    className="flex min-w-[140px] items-center gap-2 rounded-xl border border-border bg-muted/30 px-2.5 py-2 transition-colors hover:bg-muted/60"
-                  >
-                    <BiliImage
-                      src={member.face}
-                      alt={member.name}
-                      className="h-9 w-9 rounded-full object-cover"
-                    />
-                    <div className="min-w-0">
-                      <div className="truncate text-sm font-medium">
-                        {member.name}
-                      </div>
-                      <div className="truncate text-[11px] text-muted-foreground">
-                        {member.title}
-                      </div>
-                    </div>
-                  </Link>
-                ))}
-              </div>
-            )}
-
-            {video.honors && video.honors.length > 0 && (
-              <div className="flex flex-wrap gap-2">
-                {video.honors.map((honor) => (
-                  <span
-                    key={`${honor.type}-${honor.desc}`}
-                    className="rounded-md bg-amber-500/15 px-2 py-1 text-xs font-medium text-amber-600 dark:text-amber-300"
-                  >
-                    {honor.desc}
-                  </span>
-                ))}
-              </div>
-            )}
-
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-muted-foreground">
-              <span className="inline-flex items-center gap-1.5" title="播放">
-                <Play className="h-4 w-4 opacity-80" />
-                {formatCount(video.stat.view)}
-              </span>
-              <span className="inline-flex items-center gap-1.5" title="弹幕">
-                <MessageSquare className="h-4 w-4 opacity-80" />
-                {formatCount(video.stat.danmaku)}
-              </span>
-              {video.pubdate > 0 && (
-                <span className="tabular-nums" title="发布时间">
-                  {formatPubdateTime(video.pubdate)}
-                </span>
-              )}
-              {[
-                playInfo ? { icon: Gauge, label: playInfo.qualityLabel } : null,
-                video.copyright === 1
-                  ? { icon: BadgeCheck, label: "自制" }
-                  : video.copyright === 2
-                    ? { icon: Repeat2, label: "转载" }
-                    : null,
-              ]
-                .filter((item): item is { icon: typeof Play; label: string } =>
-                  Boolean(item),
-                )
-                .map((item) => (
-                  <span
-                    key={item.label}
-                    className="inline-flex items-center gap-1 rounded-md bg-secondary/40 px-1.5 py-0.5 text-xs"
-                  >
-                    <item.icon className="h-3 w-3 opacity-70" />
-                    {item.label}
-                  </span>
-                ))}
-            </div>
-
-            <VideoPlaylistPanel
-              bvid={video.bvid || bvid}
-              selectedCid={selectedCid}
-              pages={video.pages}
-              ugcSeason={video.ugcSeason}
-              onSelectPart={setSelectedCid}
-            />
-
-            <p className="m-desc text-sm leading-relaxed text-muted-foreground" onClick={IS_MOBILE ? (e) => e.currentTarget.classList.toggle("m-desc-open") : undefined}>
-              {video.desc ? <BiliEmoteText text={video.desc} /> : "暂无简介"}
-            </p>
-            <VideoTagList tags={video.tags} />
-            {selectedCid ? (
-              <VideoAiSummaryCard
-                bvid={video.bvid || bvid}
-                cid={selectedCid}
-                upMid={video.owner.mid}
-                onSeek={(time) => setSeekAt({ time, nonce: Date.now() })}
-              />
-            ) : null}
-            {selectedCid ? (
-              <VideoWatchExtras
-                bvid={video.bvid || bvid}
-                cid={selectedCid}
-                onSeek={(time) => setSeekAt({ time, nonce: Date.now() })}
-              />
-            ) : null}
-            {selectedCid ? (
-              <VideoSideTools
-                bvid={video.bvid || bvid}
-                aid={video.aid}
-                cid={selectedCid}
-                qn={quality}
-                onSeek={(time) => setSeekAt({ time, nonce: Date.now() })}
-              />
-            ) : null}
-            {playError && playInfo && (
-              <div className="space-y-1 text-sm text-red-400">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span>{playError}</span>
-                  <Button
+            {IS_MOBILE && (
+              <div className="m-watch-tabs">
+                {(
+                  [
+                    ["intro", "简介"],
+                    [
+                      "comments",
+                      `评论${video.stat.reply > 0 ? ` ${formatCount(video.stat.reply)}` : ""}`,
+                    ],
+                    ["related", "相关"],
+                  ] as const
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
                     type="button"
-                    size="sm"
-                    variant="outline"
-                    className="h-7"
-                    onClick={handleRefresh}
+                    className={cn("m-watch-tab", belowTab === id && "active")}
+                    onClick={() => setBelowTab(id)}
                   >
-                    刷新播放器
-                  </Button>
-                </div>
-                {playErrorDetail && (
-                  <p className="break-all font-mono text-xs text-muted-foreground">
-                    {playErrorDetail}
-                  </p>
-                )}
+                    {label}
+                  </button>
+                ))}
               </div>
             )}
 
-            <div className="space-y-4">
-              <div className="relative mx-auto grid w-full max-w-md grid-cols-2 rounded-full border border-border/70 bg-secondary/50 p-1">
+            {(!IS_MOBILE || belowTab === "intro") && (
+              <>
+                {IS_MOBILE && (
+                  <div className="m-watch-intro space-y-3">
+                    <h1 className="text-[17px] font-semibold leading-snug">
+                      {video.title}
+                    </h1>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                      <span>{formatCount(video.stat.view)} 播放</span>
+                      <span>{formatCount(video.stat.danmaku)} 弹幕</span>
+                      {video.pubdate > 0 && (
+                        <span>{formatPubdateTime(video.pubdate)}</span>
+                      )}
+                      {onlineLabel && (
+                        <span className="text-pink-400">{onlineLabel}</span>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      className="text-xs font-medium text-primary"
+                      onClick={() =>
+                        document
+                          .querySelector(".bili-page-layer.is-active .m-desc")
+                          ?.classList.toggle("m-desc-open")
+                      }
+                    >
+                      展开 / 收起简介
+                    </button>
+                  </div>
+                )}
+                <UpOwnerCard
+                  mid={video.owner.mid}
+                  name={video.owner.name}
+                  face={video.owner.face}
+                  trailing={
+                    <WatchLaterButton
+                      aid={video.aid}
+                      bvid={video.bvid}
+                      video={video}
+                      variant="inline"
+                      className={IS_MOBILE ? "h-8 rounded-full px-3 text-xs" : undefined}
+                    />
+                  }
+                />
+                {IS_MOBILE && (
+                  <VideoActionBar video={video} className="m-watch-actions" />
+                )}
+
+                {video.staff && video.staff.length > 0 && (
+                  <div className="flex flex-wrap gap-3">
+                    {video.staff.map((member) => (
+                      <Link
+                        key={`${member.mid}-${member.title}`}
+                        to={`/up/${member.mid}`}
+                        className="flex min-w-[140px] items-center gap-2 rounded-xl border border-border bg-muted/30 px-2.5 py-2 transition-colors hover:bg-muted/60"
+                      >
+                        <BiliImage
+                          src={member.face}
+                          alt={member.name}
+                          className="h-9 w-9 rounded-full object-cover"
+                        />
+                        <div className="min-w-0">
+                          <div className="truncate text-sm font-medium">
+                            {member.name}
+                          </div>
+                          <div className="truncate text-[11px] text-muted-foreground">
+                            {member.title}
+                          </div>
+                        </div>
+                      </Link>
+                    ))}
+                  </div>
+                )}
+
+                {video.honors && video.honors.length > 0 && (
+                  <div className="flex flex-wrap gap-2">
+                    {video.honors.map((honor) => (
+                      <span
+                        key={`${honor.type}-${honor.desc}`}
+                        className="rounded-md bg-amber-500/15 px-2 py-1 text-xs font-medium text-amber-600 dark:text-amber-300"
+                      >
+                        {honor.desc}
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                <div className="m-watch-stats flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-muted-foreground">
+                  <span
+                    className="inline-flex items-center gap-1.5"
+                    title="播放"
+                  >
+                    <Play className="h-4 w-4 opacity-80" />
+                    {formatCount(video.stat.view)}
+                  </span>
+                  <span
+                    className="inline-flex items-center gap-1.5"
+                    title="弹幕"
+                  >
+                    <MessageSquare className="h-4 w-4 opacity-80" />
+                    {formatCount(video.stat.danmaku)}
+                  </span>
+                  {video.pubdate > 0 && (
+                    <span className="tabular-nums" title="发布时间">
+                      {formatPubdateTime(video.pubdate)}
+                    </span>
+                  )}
+                  {[
+                    playInfo
+                      ? { icon: Gauge, label: playInfo.qualityLabel }
+                      : null,
+                    video.copyright === 1
+                      ? { icon: BadgeCheck, label: "自制" }
+                      : video.copyright === 2
+                        ? { icon: Repeat2, label: "转载" }
+                        : null,
+                  ]
+                    .filter(
+                      (item): item is { icon: typeof Play; label: string } =>
+                        Boolean(item),
+                    )
+                    .map((item) => (
+                      <span
+                        key={item.label}
+                        className="inline-flex items-center gap-1 rounded-md bg-secondary/40 px-1.5 py-0.5 text-xs"
+                      >
+                        <item.icon className="h-3 w-3 opacity-70" />
+                        {item.label}
+                      </span>
+                    ))}
+                </div>
+
+                <VideoPlaylistPanel
+                  bvid={video.bvid || bvid}
+                  selectedCid={selectedCid}
+                  pages={video.pages}
+                  ugcSeason={video.ugcSeason}
+                  onSelectPart={setSelectedCid}
+                />
+
+                <p
+                  className="m-desc text-sm leading-relaxed text-muted-foreground"
+                  onClick={
+                    IS_MOBILE
+                      ? (e) => e.currentTarget.classList.toggle("m-desc-open")
+                      : undefined
+                  }
+                >
+                  {video.desc ? (
+                    <BiliEmoteText text={video.desc} />
+                  ) : (
+                    "暂无简介"
+                  )}
+                </p>
+                <VideoTagList tags={video.tags} />
+                {selectedCid ? (
+                  <VideoAiSummaryCard
+                    bvid={video.bvid || bvid}
+                    cid={selectedCid}
+                    upMid={video.owner.mid}
+                    onSeek={(time) => setSeekAt({ time, nonce: Date.now() })}
+                  />
+                ) : null}
+                {selectedCid ? (
+                  <VideoWatchExtras
+                    bvid={video.bvid || bvid}
+                    cid={selectedCid}
+                    onSeek={(time) => setSeekAt({ time, nonce: Date.now() })}
+                  />
+                ) : null}
+                {selectedCid ? (
+                  <VideoSideTools
+                    bvid={video.bvid || bvid}
+                    aid={video.aid}
+                    cid={selectedCid}
+                    qn={quality}
+                    onSeek={(time) => setSeekAt({ time, nonce: Date.now() })}
+                  />
+                ) : null}
+                {playError && playInfo && (
+                  <div className="space-y-1 text-sm text-red-400">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span>{playError}</span>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-7"
+                        onClick={handleRefresh}
+                      >
+                        刷新播放器
+                      </Button>
+                    </div>
+                    {playErrorDetail && (
+                      <p className="break-all font-mono text-xs text-muted-foreground">
+                        {playErrorDetail}
+                      </p>
+                    )}
+                  </div>
+                )}
+              </>
+            )}
+
+            <div
+              className={cn(
+                "space-y-4",
+                IS_MOBILE && belowTab === "intro" && "hidden",
+              )}
+            >
+              <div
+                className={cn(
+                  "relative mx-auto grid w-full max-w-md grid-cols-2 rounded-full border border-border/70 bg-secondary/50 p-1",
+                  IS_MOBILE && "hidden",
+                )}
+              >
                 <span
                   aria-hidden
                   className="pointer-events-none absolute top-1 bottom-1 w-[calc(50%-4px)] rounded-full bg-background shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"

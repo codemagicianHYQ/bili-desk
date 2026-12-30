@@ -44,6 +44,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { SlidingTrack } from "@/components/ui/sliding-track";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { isPhoneWidth } from "@/lib/platform";
 import { Link } from "react-router-dom";
 import { extractIpcErrorMessage, formatDisplayedError } from "@/lib/ipc-error";
 import { useFollowedMidSet } from "@/lib/use-followed-mids";
@@ -150,6 +151,11 @@ function FavVideoCard({
             label={chargeBadge}
             className="right-1 top-1 px-1 py-px text-[10px]"
           />
+          {item.duration > 0 && (
+            <span className="m-fav-dur absolute bottom-1 right-1 rounded bg-black/70 px-1 py-px text-[10px] text-white">
+              {formatDuration(item.duration)}
+            </span>
+          )}
         </div>
       ) : (
         <div
@@ -167,13 +173,14 @@ function FavVideoCard({
           <p className="mt-1 flex min-w-0 items-center gap-1 overflow-hidden text-xs text-muted-foreground">
             <span
               className={cn(
-                "truncate",
+                "min-w-0 flex-1 truncate",
                 showFollowedBadge && "font-medium text-primary",
               )}
+              title={showFollowedBadge ? `${item.upper.name} · 已关注` : item.upper.name}
             >
               {item.upper.name}
             </span>
-            {showFollowedBadge && (
+            {showFollowedBadge && !isPhoneWidth() && (
               <Badge
                 variant="default"
                 className="shrink-0 px-1.5 py-0 text-[10px] leading-4"
@@ -184,7 +191,7 @@ function FavVideoCard({
           </p>
         )}
         {item.duration > 0 && (
-          <p className="text-xs text-muted-foreground">
+          <p className="m-fav-dur-line text-xs text-muted-foreground">
             {formatDuration(item.duration)}
           </p>
         )}
@@ -314,6 +321,12 @@ export function FavoritesPage() {
   const [classifyMessage, setClassifyMessage] = useState<string | null>(null);
   const [classifyProgress, setClassifyProgress] = useState(0);
 
+  const [renameTarget, setRenameTarget] = useState<{
+    level: "l1" | "l2" | "l3";
+    id: number;
+    name: string;
+  } | null>(null);
+  const [renameValue, setRenameValue] = useState("");
   const [editing, setEditing] = useState(false);
   const [onlyCharge, setOnlyCharge] = useState(false);
   const [searchInput, setSearchInput] = useState("");
@@ -416,12 +429,7 @@ export function FavoritesPage() {
   };
 
   const loadFolderPage = useCallback(
-    async (
-      mediaId: number,
-      page: number,
-      append: boolean,
-      silent = false,
-    ) => {
+    async (mediaId: number, page: number, append: boolean, silent = false) => {
       const seq = ++folderLoadSeqRef.current;
 
       if (append) {
@@ -990,10 +998,7 @@ export function FavoritesPage() {
     [refreshFolderMeta, selectedFolder, selectedIds],
   );
 
-  const handleBatchCopy = async (
-    targetFolderId: number,
-    whole: boolean,
-  ) => {
+  const handleBatchCopy = async (targetFolderId: number, whole: boolean) => {
     if (!selectedFolder) return;
     setBatchMoving(true);
     setMoveError("");
@@ -1481,9 +1486,24 @@ export function FavoritesPage() {
     id: number,
     currentName: string,
   ) => {
-    const next = window.prompt("编辑分类名称", currentName);
-    if (!next || next.trim() === currentName) return;
-    await window.biliDesk.taxonomy.updateCategoryName(level, id, next.trim());
+    setRenameTarget({ level, id, name: currentName });
+    setRenameValue(currentName);
+  };
+
+  const submitRename = async () => {
+    if (!renameTarget) return;
+    const next = renameValue.trim();
+    if (!next) return;
+    if (next === renameTarget.name) {
+      setRenameTarget(null);
+      return;
+    }
+    await window.biliDesk.taxonomy.updateCategoryName(
+      renameTarget.level,
+      renameTarget.id,
+      next,
+    );
+    setRenameTarget(null);
     await reloadTaxonomy();
   };
 
@@ -2125,6 +2145,28 @@ export function FavoritesPage() {
         onCancel={() => {
           if (!cleanLoading) setCleanFolder(null);
         }}
+      />
+
+      <ConfirmDialog
+        open={renameTarget != null}
+        title="编辑分类名称"
+        confirmLabel="保存"
+        onConfirm={() => void submitRename()}
+        onCancel={() => setRenameTarget(null)}
+        body={
+          <input
+            value={renameValue}
+            onChange={(event) => setRenameValue(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                void submitRename();
+              }
+            }}
+            className="h-10 w-full rounded-lg border border-border bg-background px-3 text-sm outline-none focus:border-primary/50"
+            autoFocus
+          />
+        }
       />
 
       <ConfirmDialog

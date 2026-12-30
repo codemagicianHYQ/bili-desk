@@ -102,6 +102,10 @@ async function handleBack() {
       window.dispatchEvent(new Event(CLOSE_NAV_EVENT));
       return;
     }
+    if (root.classList.contains("m-search-open")) {
+      window.dispatchEvent(new Event("bilimobile:close-search"));
+      return;
+    }
     if (await dismissOverlay()) return;
     const inner = document.querySelector<HTMLElement>(".bili-page-layer.is-active [data-mobile-back]");
     if (inner && visible(inner)) {

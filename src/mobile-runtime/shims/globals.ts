@@ -7,7 +7,8 @@ class MobileBuffer extends Uint8Array {
   toString(encoding = "utf8"): string {
     const e = encoding.toLowerCase();
     if (e === "base64") return toBase64(this);
-    if (e === "hex") return Array.from(this, (b) => b.toString(16).padStart(2, "0")).join("");
+    if (e === "hex")
+      return Array.from(this, (b) => b.toString(16).padStart(2, "0")).join("");
     return dec.decode(this);
   }
 }
@@ -19,12 +20,19 @@ function wrap(bytes: Uint8Array): MobileBuffer {
 }
 
 export const Buffer = {
-  from(input: string | ArrayBuffer | ArrayBufferView | number[], encoding = "utf8"): MobileBuffer {
+  from(
+    input: string | ArrayBuffer | ArrayBufferView | number[],
+    encoding = "utf8",
+  ): MobileBuffer {
     if (typeof input === "string") {
-      return wrap(encoding === "base64" ? fromBase64(input) : enc.encode(input));
+      return wrap(
+        encoding === "base64" ? fromBase64(input) : enc.encode(input),
+      );
     }
     if (ArrayBuffer.isView(input)) {
-      return wrap(new Uint8Array(input.buffer, input.byteOffset, input.byteLength));
+      return wrap(
+        new Uint8Array(input.buffer, input.byteOffset, input.byteLength),
+      );
     }
     return wrap(new Uint8Array(input as ArrayBuffer));
   },
@@ -46,10 +54,15 @@ export function flushAll(): void {
 
 export const process = {
   env: {} as Record<string, string | undefined>,
-  platform: "android",
+  platform:
+    typeof document !== "undefined" &&
+    document.documentElement.classList.contains("bili-web")
+      ? "linux"
+      : "android",
   versions: {},
   cwd: () => "/",
-  nextTick: (fn: (...a: unknown[]) => void, ...a: unknown[]) => queueMicrotask(() => fn(...a)),
+  nextTick: (fn: (...a: unknown[]) => void, ...a: unknown[]) =>
+    queueMicrotask(() => fn(...a)),
   on(event: string, fn: () => void) {
     if (event === "exit") flushers.push(fn);
     return process;

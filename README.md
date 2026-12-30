@@ -47,6 +47,20 @@ npm install
 npm run dev
 ```
 
+网页版（本机浏览器打开桌面界面）：
+
+```bash
+npm run web:dev
+```
+
+开发地址是 `http://127.0.0.1:15175/web.html`。打包后预览：
+
+```bash
+npm run web:preview
+```
+
+地址是 `http://127.0.0.1:15176/`。网页版需要这个本地服务代发 B 站接口和视频请求。
+
 ## 打包
 
 ```bash

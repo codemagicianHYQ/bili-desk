@@ -6,6 +6,8 @@ import type {
 } from "@shared/types";
 import { midHashOf } from "@/components/video/danmaku-match";
 import { useAppStore } from "@/stores/app-store";
+import { AppDateField } from "@/components/ui/app-date-field";
+import { AppSelect } from "@/components/ui/app-select";
 import { Button } from "@/components/ui/button";
 import { extractIpcErrorMessage } from "@/lib/ipc-error";
 import { cn, formatCount, formatDuration } from "@/lib/utils";
@@ -217,17 +219,17 @@ export function VideoWatchExtras({
               }
             }}
           />
-          <select
+          <AppSelect
             value={kind}
-            onChange={(event) =>
-              setKind(event.target.value as DanmakuFilterKind)
-            }
+            title="屏蔽类型"
+            onChange={(value) => setKind(value as DanmakuFilterKind)}
             className="h-8 rounded-lg border border-border bg-background px-2 text-xs"
-          >
-            <option value="text">文字</option>
-            <option value="regex">正则</option>
-            <option value="user">用户</option>
-          </select>
+            options={[
+              { value: "text", label: "文字" },
+              { value: "regex", label: "正则" },
+              { value: "user", label: "用户" },
+            ]}
+          />
           <Button
             type="button"
             size="sm"
@@ -301,13 +303,12 @@ export function VideoWatchExtras({
             <div className="mb-2 space-y-1.5 rounded-lg bg-secondary/40 p-2">
               <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                 <span>历史弹幕</span>
-                <input
-                  type="month"
+                <AppDateField
+                  kind="month"
                   value={historyMonth}
                   max={new Date().toISOString().slice(0, 7)}
-                  onChange={(event) =>
-                    void loadHistoryMonth(event.target.value)
-                  }
+                  aria-label="历史弹幕月份"
+                  onChange={(value) => void loadHistoryMonth(value)}
                   className="h-7 rounded-md border border-border bg-background px-2 text-xs"
                 />
                 {historyDates.length === 0 && !historyError && (

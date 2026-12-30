@@ -1,4 +1,4 @@
-import { IS_MOBILE } from "@/lib/platform";
+import { IS_MOBILE, IS_WEB } from "@/lib/platform";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { formatDisplayedError } from "@/lib/ipc-error";
 import type { AiConfig, AiProviderId, CursorModelOption } from "@shared/types";
@@ -13,7 +13,14 @@ import { cn } from "@/lib/utils";
 import { Check, ExternalLink, Eye, EyeOff, RefreshCw } from "lucide-react";
 
 function emptyAi(): AiConfig {
-  if (IS_MOBILE) return { provider: "deepseek", baseUrl: "https://api.deepseek.com/v1", apiKey: "", apiKeys: {}, model: "deepseek-chat" };
+  if (IS_MOBILE || IS_WEB)
+    return {
+      provider: "deepseek",
+      baseUrl: "https://api.deepseek.com/v1",
+      apiKey: "",
+      apiKeys: {},
+      model: "deepseek-chat",
+    };
   return {
     provider: "cursor",
     baseUrl: "cursor://sdk",
@@ -183,10 +190,16 @@ export function AiConfigPanel() {
   return (
     <section className="space-y-5">
       <p className="text-sm text-muted-foreground">
-        {IS_MOBILE ? "填写 DeepSeek、OpenAI、Claude、Gemini 等平台的 API Key 后即可使用评论画像和智能分组。Key 只保存在本机。未配置时，UP 分组只跑本地规则。" : <>目前可先选「Cursor（试跑）」跑通评论画像等能力。也可以填
-        OpenAI、Claude、Gemini、Grok 等平台的 Key。Cursor 的 Key
-        可留空（读环境变量 CURSOR_API_KEY，或本机执行 npm run
-        ai:cursor-login）。未配置可用模型时，UP 分组仍只跑本地规则。</>}
+        {IS_MOBILE || IS_WEB ? (
+          "填写 DeepSeek、OpenAI、Claude、Gemini 等平台的 API Key 后即可使用评论画像和智能分组。Key 只保存在本机。未配置时，UP 分组只跑本地规则。"
+        ) : (
+          <>
+            目前可先选「Cursor（试跑）」跑通评论画像等能力。也可以填
+            OpenAI、Claude、Gemini、Grok 等平台的 Key。Cursor 的 Key
+            可留空（读环境变量 CURSOR_API_KEY，或本机执行 npm run
+            ai:cursor-login）。未配置可用模型时，UP 分组仍只跑本地规则。
+          </>
+        )}
       </p>
 
       <div className="grid gap-2 sm:grid-cols-2">

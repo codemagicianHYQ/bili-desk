@@ -1,5 +1,10 @@
 import { IS_MOBILE } from "@/lib/platform";
-import { attachMobileGestures, bindMobileDanmaku, createDanmakuControl, createPipControl } from "@/mobile/player";
+import {
+  attachMobileGestures,
+  bindMobileDanmaku,
+  createDanmakuControl,
+  createPipControl,
+} from "@/mobile/player";
 import { useEffect, useRef, useState } from "react";
 import { formatDisplayedError } from "@/lib/ipc-error";
 import Artplayer from "artplayer";
@@ -102,7 +107,7 @@ function formatArtClock(seconds: number): string {
   const m = Math.floor((total % 3600) / 60);
   const s = String(total % 60).padStart(2, "0");
   if (h > 0) return `${h}:${String(m).padStart(2, "0")}:${s}`;
-  return `${m}:${s}`;
+  return `${String(m).padStart(2, "0")}:${s}`;
 }
 
 function formatPlayerClock(seconds: number): string {
@@ -226,6 +231,7 @@ export function VideoPlayer({
 
     const archiveDuration = (art: Artplayer) => {
       const media = art.duration || 0;
+      if (timelineDuration && media <= 1) return timelineDuration;
       if (timelineDuration && media > 1 && timelineDuration > media + 8) {
         return timelineDuration;
       }
@@ -758,11 +764,15 @@ export function VideoPlayer({
           indicator.style.transition = "none";
           indicator.style.left = width;
         }
-        const timeNode = Array.from(
-          container.querySelectorAll<HTMLElement>(
-            ".art-controls-left .art-control",
-          ),
-        ).find((node) => /^\d+:\d+/.test(node.textContent?.trim() ?? ""));
+        const timeNode =
+          container.querySelector<HTMLElement>(".art-control-time") ??
+          Array.from(
+            container.querySelectorAll<HTMLElement>(
+              ".art-controls-left .art-control",
+            ),
+          ).find((node) =>
+            /\d+:\d+\s*\/\s*\d+:\d+/.test(node.textContent ?? ""),
+          );
         if (!timeNode) return;
         const currentText = timeNode.textContent ?? "";
         const slash = currentText.indexOf("/");
@@ -963,8 +973,36 @@ export function VideoPlayer({
       }
     };
     applySavedPlayback();
+    const paintArchiveClock = () => {
+      const media =
+        art.duration ||
+        (art.video as HTMLVideoElement | undefined)?.duration ||
+        0;
+      const shown =
+        timelineDuration && (media <= 1 || timelineDuration > media + 8)
+          ? timelineDuration
+          : media > 1
+            ? media
+            : timelineDuration || 0;
+      if (!(shown > 1)) return;
+      const timeNode =
+        container.querySelector<HTMLElement>(".art-control-time") ??
+        Array.from(
+          container.querySelectorAll<HTMLElement>(
+            ".art-controls-left .art-control",
+          ),
+        ).find((node) => /\d+:\d+\s*\/\s*\d+:\d+/.test(node.textContent ?? ""));
+      if (!timeNode) return;
+      const next = `${formatArtClock(art.currentTime || 0)} / ${formatArtClock(shown)}`;
+      if (timeNode.textContent !== next) timeNode.textContent = next;
+    };
     art.on("ready", applySavedPlayback);
+    art.on("ready", paintArchiveClock);
+    art.on("video:timeupdate", paintArchiveClock);
+    const archiveClockTimer = window.setInterval(paintArchiveClock, 300);
     art.on("video:loadedmetadata", applySavedPlayback);
+    art.on("video:loadedmetadata", paintArchiveClock);
+    art.on("destroy", () => window.clearInterval(archiveClockTimer));
     art.on("video:volume", () => {
       writePlaybackVolume(art.volume);
     });
@@ -972,8 +1010,12 @@ export function VideoPlayer({
       if (!IS_MOBILE) writeDanmakuPref(option);
     });
     const unbindResize = bindPlayerResize(art, container);
-    const unbindGestures = IS_MOBILE ? attachMobileGestures(art, container) : () => undefined;
-    const unbindMobileDanmaku = IS_MOBILE ? bindMobileDanmaku(art, cid) : () => undefined;
+    const unbindGestures = IS_MOBILE
+      ? attachMobileGestures(art, container)
+      : () => undefined;
+    const unbindMobileDanmaku = IS_MOBILE
+      ? bindMobileDanmaku(art, cid)
+      : () => undefined;
     art.on("bili-keyboard-seek", (seconds: unknown) => {
       const target = Number(seconds);
       if (!Number.isFinite(target)) return;
@@ -1017,6 +1059,7 @@ export function VideoPlayer({
       unbindMobileDanmaku();
       window.clearTimeout(stallTimer);
       window.clearTimeout(nearEndWaitTimer);
+      window.clearInterval(archiveClockTimer);
       if (seekTimer != null) window.clearTimeout(seekTimer);
       accumulateRealtime();
       stopHeartbeat();

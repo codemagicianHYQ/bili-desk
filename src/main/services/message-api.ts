@@ -273,6 +273,50 @@ function previewOf(msg: Record<string, unknown> | null): string {
   }
 }
 
+function notifyFields(
+  content: Record<string, unknown>,
+): Array<{ label: string; value: string }> {
+  const rows: Array<{ label: string; value: string }> = [];
+  const push = (label: unknown, value: unknown) => {
+    const name = textOf(label);
+    const text =
+      textOf(value) ||
+      (typeof value === "number" && Number.isFinite(value) ? String(value) : "");
+    if (name && text) rows.push({ label: name, value: text });
+  };
+  for (const item of [
+    ...asArray(content.modules),
+    ...asArray(content.extra),
+    ...asArray(content.detail),
+  ]) {
+    const row = asRecord(item);
+    if (!row) continue;
+    push(
+      row.title ?? row.label ?? row.name ?? row.key,
+      row.detail ?? row.value ?? row.text ?? row.content ?? row.desc,
+    );
+  }
+  return rows;
+}
+
+function notifyAuthor(content: Record<string, unknown>): {
+  name: string;
+  face: string;
+} {
+  const user =
+    asRecord(content.notifier) ??
+    asRecord(content.user) ??
+    asRecord(content.owner) ??
+    asRecord(content.author) ??
+    asRecord(content.upper);
+  return {
+    name: textOf(
+      user?.nickname ?? user?.uname ?? user?.name ?? content.uname ?? content.nickname,
+    ),
+    face: httpsUrl(user?.avatar ?? user?.face ?? content.face),
+  };
+}
+
 function toChatMessage(
   raw: Record<string, unknown>,
   mineId: number,
@@ -282,6 +326,9 @@ function toChatMessage(
   const status = numOf(raw.msg_status);
   const msgType = numOf(raw.msg_type);
   const recalled = status === 1 || msgType === 5;
+  const fields = recalled ? [] : notifyFields(content);
+  const author = recalled ? { name: "", face: "" } : notifyAuthor(content);
+  const body = recalled ? "撤回了一条消息" : messageBody(content);
   return {
     seqno: idOf(raw.msg_seqno),
     msgKey: idOf(raw.msg_key),
@@ -289,7 +336,7 @@ function toChatMessage(
     msgType,
     status,
     time: numOf(raw.timestamp),
-    text: recalled ? "撤回了一条消息" : messageBody(content),
+    text: body,
     imageUrl: recalled ? "" : httpsUrl(content.url) || httpsUrl(content.thumb),
     title: recalled ? "" : textOf(content.title) || textOf(content.headline),
     jumpUrl: recalled ? "" : shareJump(msgType, content),
@@ -298,11 +345,31 @@ function toChatMessage(
       : httpsUrl(content.cover) ||
         httpsUrl(asArray(content.image_urls)[0]) ||
         httpsUrl(content.image) ||
-        httpsUrl(content.thumb),
+        httpsUrl(content.thumb) ||
+        httpsUrl(content.pic),
     source: numOf(raw.msg_source),
     mine: numOf(raw.sender_uid) === mineId,
-    views: numOf(content.view ?? content.view_count),
-    pubDate: cardDate(content.pub_date ?? content.pubdate ?? content.ctime),
+    views: numOf(content.view ?? content.view_count ?? content.play),
+    pubDate: cardDate(
+      content.pub_date ?? content.pubdate ?? content.ctime ?? content.live_time,
+    ),
+    fields: fields.length > 0 ? fields : undefined,
+    jumpLabel: recalled
+      ? undefined
+      : textOf(content.jump_text) ||
+        textOf(content.jump_text_1) ||
+        textOf(content.button_text) ||
+        undefined,
+    authorName: author.name || undefined,
+    authorFace: author.face || undefined,
+    statusText: recalled
+      ? undefined
+      : textOf(content.status_text) ||
+        textOf(content.live_status_text) ||
+        (textOf(content.jump_text).includes("结束")
+          ? textOf(content.jump_text)
+          : undefined),
+    comments: numOf(content.reply ?? content.comment ?? content.reply_count),
   };
 }
 

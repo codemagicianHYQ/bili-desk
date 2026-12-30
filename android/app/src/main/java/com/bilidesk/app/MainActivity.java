@@ -8,6 +8,7 @@ import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
 import android.util.Rational;
+import java.util.Locale;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
@@ -55,12 +56,23 @@ public class MainActivity extends BridgeActivity {
         (v, insets) -> {
           Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
           Insets ime = insets.getInsets(WindowInsetsCompat.Type.ime());
+          Insets gestures = insets.getInsets(WindowInsetsCompat.Type.mandatorySystemGestures());
           boolean keyboard = insets.isVisible(WindowInsetsCompat.Type.ime());
-          if (immersive || inPip) v.setPadding(0, 0, 0, keyboard ? ime.bottom : 0);
-          else v.setPadding(bars.left, bars.top, bars.right, keyboard ? Math.max(ime.bottom, bars.bottom) : bars.bottom);
+          // 只挡住状态栏/刘海和键盘，左右和底栏交给页面自己铺满
+          if (immersive || inPip) {
+            v.setPadding(0, 0, 0, keyboard ? ime.bottom : 0);
+            pushSafeArea(0, 0, 0, 0);
+          } else {
+            v.setPadding(0, bars.top, 0, keyboard ? ime.bottom : 0);
+            int bottomSafe = keyboard ? 0 : Math.max(bars.bottom, gestures.bottom);
+            pushSafeArea(bars.left, 0, bars.right, bottomSafe);
+          }
           return WindowInsetsCompat.CONSUMED;
         });
     applyChrome();
+    web.post(() -> ViewCompat.requestApplyInsets(root));
+    web.postDelayed(() -> ViewCompat.requestApplyInsets(root), 400);
+    web.postDelayed(() -> ViewCompat.requestApplyInsets(root), 1200);
     if (savedInstanceState != null) pendingLink = null;
   }
 
@@ -79,6 +91,30 @@ public class MainActivity extends BridgeActivity {
     if (Intent.ACTION_VIEW.equals(intent.getAction())) return intent.getDataString();
     if (Intent.ACTION_SEND.equals(intent.getAction())) return intent.getStringExtra(Intent.EXTRA_TEXT);
     return null;
+  }
+
+  private void pushSafeArea(int left, int top, int right, int bottom) {
+    if (getBridge() == null) return;
+    WebView web = getBridge().getWebView();
+    if (web == null) return;
+    float density = Math.max(1f, getResources().getDisplayMetrics().density);
+    int l = Math.round(left / density);
+    int t = Math.round(top / density);
+    int r = Math.round(right / density);
+    int b = Math.round(bottom / density);
+    String js =
+        String.format(
+            Locale.US,
+            "(function(){var s=document.documentElement.style;"
+                + "s.setProperty('--m-safe-left','%dpx');"
+                + "s.setProperty('--m-safe-top','%dpx');"
+                + "s.setProperty('--m-safe-right','%dpx');"
+                + "s.setProperty('--m-safe-bottom','%dpx');})()",
+            l,
+            t,
+            r,
+            b);
+    web.post(() -> web.evaluateJavascript(js, null));
   }
 
   private void emit(String event, JSObject data) {
@@ -152,6 +188,13 @@ public class MainActivity extends BridgeActivity {
     JSObject data = new JSObject();
     data.put("active", active);
     emit("pip", data);
+  }
+
+  @Override
+  public void onResume() {
+    super.onResume();
+    if (getBridge() == null) return;
+    ViewCompat.requestApplyInsets((View) getBridge().getWebView().getParent());
   }
 
   @Override

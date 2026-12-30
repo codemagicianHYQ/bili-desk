@@ -18,7 +18,10 @@
     "mobile:build": "vite build --config vite.mobile.config.ts && node ./scripts/mobile-index.mjs",
     "mobile:sync": "vite build --config vite.mobile.config.ts && node ./scripts/mobile-index.mjs && cap sync android",
     "mobile:apk": "node ./scripts/mobile-apk.mjs",
-    "mobile:open": "cap open android"
+    "mobile:open": "cap open android",
+    "web:dev": "vite --config vite.web.config.ts",
+    "web:build": "vite build --config vite.web.config.ts && node ./scripts/web-index.mjs",
+    "web:preview": "npm run web:build && node ./scripts/web-server.mjs"
   },
   "dependencies": {
     "@capacitor/app": "^8.1.2",

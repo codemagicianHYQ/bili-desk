@@ -1,5 +1,6 @@
+import { canGoBack, IS_MOBILE } from "@/lib/platform";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import type { LivePlayInfo, LiveRoomDetail } from "@shared/types";
 import { Button } from "@/components/ui/button";
 import { BiliImage } from "@/components/ui/bili-image";
@@ -9,7 +10,7 @@ import { extractIpcErrorMessage } from "@/lib/ipc-error";
 import { notifyRefreshDone } from "@/lib/page-refresh";
 import { ErrorState } from "@/components/ui/content-unavailable";
 import { formatCount } from "@/lib/utils";
-import { Eye, Loader2, Radio, Users } from "lucide-react";
+import { ArrowLeft, Eye, Loader2, Radio, Users } from "lucide-react";
 
 interface LivePageProps {
   roomId: number;
@@ -17,6 +18,7 @@ interface LivePageProps {
 }
 
 export function LivePage({ roomId, active = true }: LivePageProps) {
+  const navigate = useNavigate();
   const [room, setRoom] = useState<LiveRoomDetail | null>(null);
   const [playInfo, setPlayInfo] = useState<LivePlayInfo | null>(null);
   const [quality, setQuality] = useState<number | undefined>(undefined);
@@ -171,9 +173,7 @@ export function LivePage({ roomId, active = true }: LivePageProps) {
           applyRoomStats(detail);
           if (detail.liveStatus !== 1) {
             setPlayInfo(null);
-            setPlayError(
-              detail.liveStatus === 2 ? "主播轮播中" : "主播已下播",
-            );
+            setPlayError(detail.liveStatus === 2 ? "主播轮播中" : "主播已下播");
           }
         })
         .catch(() => {
@@ -202,7 +202,11 @@ export function LivePage({ roomId, active = true }: LivePageProps) {
         hint="live"
         fallback="直播间加载失败，请稍后重试。"
         action={
-          <Button variant="secondary" size="sm" onClick={() => loadRoom(roomId)}>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => loadRoom(roomId)}
+          >
             重试
           </Button>
         }
@@ -216,6 +220,19 @@ export function LivePage({ roomId, active = true }: LivePageProps) {
     <div className="m-live flex h-full min-h-0 flex-col lg:flex-row">
       <div className="m-live-main flex min-w-0 flex-1 flex-col">
         <div className="m-live-stage relative min-h-0 flex-1 bg-black">
+          {IS_MOBILE && (
+            <button
+              type="button"
+              className="m-player-back"
+              aria-label="返回"
+              onClick={() => {
+                if (canGoBack()) navigate(-1);
+                else navigate("/");
+              }}
+            >
+              <ArrowLeft className="h-5 w-5" />
+            </button>
+          )}
           {playInfo && active ? (
             <LivePlayer
               key={`${roomId}-${playInfo.quality}-${playInfo.url}`}

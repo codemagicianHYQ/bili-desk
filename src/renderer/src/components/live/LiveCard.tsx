@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { Radio } from "lucide-react";
 import type { LiveRoomItem } from "@shared/types";
+import { isPhoneWidth } from "@/lib/platform";
 import { cn, formatCount } from "@/lib/utils";
 import { BiliImage } from "@/components/ui/bili-image";
 import { Badge } from "@/components/ui/badge";
@@ -55,8 +56,20 @@ export function LiveCard({
           {room.title}
         </h3>
         <div className="mt-auto flex min-w-0 items-center gap-1 overflow-hidden text-xs text-muted-foreground">
-          <span className="truncate">{room.uname || "未知主播"}</span>
-          {showFollowedBadge && (
+          <span
+            className={cn(
+              "min-w-0 flex-1 truncate",
+              showFollowedBadge && "font-medium text-primary",
+            )}
+            title={
+              showFollowedBadge
+                ? `${room.uname || "未知主播"} · 已关注`
+                : room.uname || "未知主播"
+            }
+          >
+            {room.uname || "未知主播"}
+          </span>
+          {showFollowedBadge && !isPhoneWidth() && (
             <Badge
               variant="default"
               className="shrink-0 px-1.5 py-0 text-[10px] leading-4"

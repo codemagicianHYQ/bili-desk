@@ -7,7 +7,7 @@ import { BiliImage } from "@/components/ui/bili-image";
 import { Button } from "@/components/ui/button";
 import { VideoCard } from "@/components/video/VideoCard";
 import { SpaceTabBar } from "@/components/space/SpaceTabBar";
-import { formatCount } from "@/lib/utils";
+import { cn, formatCount } from "@/lib/utils";
 import { extractIpcErrorMessage, formatUserSpaceError } from "@/lib/ipc-error";
 import { ErrorState } from "@/components/ui/content-unavailable";
 import { imageFilesToPayload } from "@/components/comment/comment-images";
@@ -25,8 +25,10 @@ import { MyNotesPanel } from "@/components/extras/VideoExtras";
 import {
   BarChart3,
   Bookmark,
+  Clock,
   Crown,
   GraduationCap,
+  History,
   Home,
   Layers,
   Loader2,
@@ -36,9 +38,11 @@ import {
   Radio,
   RefreshCw,
   Settings,
+  Users,
   Video,
   Zap,
 } from "lucide-react";
+import { IS_MOBILE } from "@/lib/platform";
 
 type MyTab =
   | "home"
@@ -145,12 +149,13 @@ export function MyPage() {
       setProfile(cached);
       setProfileLoading(false);
       setProfileError("");
-      return;
     }
 
     let cancelled = false;
-    setProfileLoading(true);
-    setProfileError("");
+    if (!cached) {
+      setProfileLoading(true);
+      setProfileError("");
+    }
 
     void window.biliDesk.bili
       .getUpProfile(mid)
@@ -161,7 +166,7 @@ export function MyPage() {
         }
       })
       .catch((err) => {
-        if (!cancelled) setProfileError(formatUserSpaceError(err));
+        if (!cancelled && !cached) setProfileError(formatUserSpaceError(err));
       })
       .finally(() => {
         if (!cancelled) setProfileLoading(false);
@@ -282,6 +287,7 @@ export function MyPage() {
     following: 0,
     videos: 0,
     topPhoto: "",
+    meBanner: "",
   };
 
   const homePreviewVideos = videos.slice(0, 6);
@@ -291,73 +297,189 @@ export function MyPage() {
     <div className="flex h-full flex-col overflow-hidden">
       <div ref={scrollRef} className="scrollbar-overlay flex-1 overflow-y-auto">
         <div className="m-profile border-b border-border">
-          <div className="relative h-44 overflow-hidden">
-            {displayProfile.topPhoto ? (
+          <div
+            className={cn(
+              "relative overflow-hidden",
+              IS_MOBILE ? "h-40" : "h-44",
+            )}
+          >
+            {displayProfile.meBanner || displayProfile.topPhoto ? (
               <>
                 <BiliImage
-                  src={displayProfile.topPhoto}
+                  src={displayProfile.meBanner || displayProfile.topPhoto || ""}
                   alt=""
                   className="absolute inset-0 h-full w-full object-cover"
                 />
-                <div className="absolute inset-0 bg-black/25" />
+                <div className="absolute inset-0 bg-black/20" />
               </>
             ) : (
               <div className="absolute inset-0 bg-gradient-to-br from-sky-700/70 via-primary/55 to-rose-600/55" />
             )}
-            <div className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-background via-background/80 to-transparent" />
+            <div className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-background via-background/75 to-transparent" />
           </div>
 
           <div className="relative mx-auto max-w-5xl px-6 pb-4">
-            <div className="-mt-14 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-              <div className="flex items-end gap-4">
-                <BiliImage
-                  src={displayProfile.face || user.face}
-                  alt={displayProfile.name}
-                  className="h-24 w-24 shrink-0 rounded-full border-4 border-background object-cover ring-2 ring-primary/30"
-                />
-                <div className="min-w-0 pb-1">
-                  <h1 className="truncate text-2xl font-semibold">
-                    {displayProfile.name}
-                  </h1>
-                  <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">
-                    {displayProfile.sign || "这个人很懒，什么都没有写~"}
-                  </p>
+            {IS_MOBILE ? (
+              <div className="m-me-hero -mt-10">
+                <div className="flex items-center gap-3">
+                  <span className="relative shrink-0">
+                    <BiliImage
+                      src={displayProfile.face || user.face}
+                      alt={displayProfile.name}
+                      className="h-[68px] w-[68px] rounded-full border-[3px] border-background object-cover shadow-lg"
+                    />
+                    {displayProfile.pendant ? (
+                      <BiliImage
+                        src={displayProfile.pendant}
+                        alt=""
+                        className="pointer-events-none absolute -inset-2 h-[84px] w-[84px] object-contain"
+                      />
+                    ) : null}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                      <h1 className="truncate text-[20px] font-semibold">
+                        {displayProfile.name}
+                      </h1>
+                      {displayProfile.vipLabel ? (
+                        <span className="rounded-full bg-pink-500/15 px-2 py-0.5 text-[11px] font-medium text-pink-400">
+                          {displayProfile.vipLabel}
+                        </span>
+                      ) : null}
+                      {displayProfile.level ? (
+                        <span
+                          className={cn(
+                            "rounded px-1.5 py-0.5 text-[10px] font-semibold text-white",
+                            displayProfile.level >= 6
+                              ? "bg-red-500"
+                              : displayProfile.level >= 4
+                                ? "bg-amber-500"
+                                : "bg-slate-400",
+                          )}
+                        >
+                          LV{displayProfile.level}
+                        </span>
+                      ) : null}
+                    </div>
+                    <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">
+                      {displayProfile.sign || "这个人很懒，什么都没有写~"}
+                    </p>
+                    {displayProfile.ipLocation ? (
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        IP属地：{displayProfile.ipLocation}
+                      </p>
+                    ) : null}
+                  </div>
+                </div>
+                <div className="mt-3 grid grid-cols-3 gap-2">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    className="h-9 gap-1.5 rounded-full"
+                    onClick={() => {
+                      setDraftName(displayProfile.name);
+                      setDraftSign(displayProfile.sign);
+                      setProfileTip("");
+                      setEditing((open) => !open);
+                    }}
+                  >
+                    <Pencil className="h-4 w-4" />
+                    编辑资料
+                  </Button>
+                  <Link to="/settings">
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      className="h-9 w-full gap-1.5 rounded-full"
+                    >
+                      <Settings className="h-4 w-4" />
+                      设置
+                    </Button>
+                  </Link>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    className="h-9 gap-1.5 rounded-full"
+                    onClick={() => void logout()}
+                  >
+                    <LogOut className="h-4 w-4" />
+                    退出登录
+                  </Button>
                 </div>
               </div>
-              <div className="flex flex-wrap gap-2 pb-1">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="gap-1.5"
-                  onClick={() => {
-                    setDraftName(displayProfile.name);
-                    setDraftSign(displayProfile.sign);
-                    setProfileTip("");
-                    setEditing((open) => !open);
-                  }}
-                >
-                  <Pencil className="h-4 w-4" />
-                  编辑资料
-                </Button>
-                <Link to="/settings">
-                  <Button size="sm" variant="outline" className="gap-1.5">
-                    <Settings className="h-4 w-4" />
-                    设置
+            ) : (
+              <div className="-mt-14 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+                <div className="flex items-end gap-4">
+                  <BiliImage
+                    src={displayProfile.face || user.face}
+                    alt={displayProfile.name}
+                    className="h-24 w-24 shrink-0 rounded-full border-4 border-background object-cover ring-2 ring-primary/30"
+                  />
+                  <div className="min-w-0 pb-1">
+                    <h1 className="truncate text-2xl font-semibold">
+                      {displayProfile.name}
+                    </h1>
+                    <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">
+                      {displayProfile.sign || "这个人很懒，什么都没有写~"}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-2 pb-1">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="gap-1.5"
+                    onClick={() => {
+                      setDraftName(displayProfile.name);
+                      setDraftSign(displayProfile.sign);
+                      setProfileTip("");
+                      setEditing((open) => !open);
+                    }}
+                  >
+                    <Pencil className="h-4 w-4" />
+                    编辑资料
                   </Button>
-                </Link>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="gap-1.5"
-                  onClick={() => void logout()}
-                >
-                  <LogOut className="h-4 w-4" />
-                  退出登录
-                </Button>
+                  <Link to="/settings">
+                    <Button size="sm" variant="outline" className="gap-1.5">
+                      <Settings className="h-4 w-4" />
+                      设置
+                    </Button>
+                  </Link>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="gap-1.5"
+                    onClick={() => void logout()}
+                  >
+                    <LogOut className="h-4 w-4" />
+                    退出登录
+                  </Button>
+                </div>
               </div>
-            </div>
+            )}
 
-            <div className="mt-5 flex flex-wrap gap-6 text-sm">
+            {IS_MOBILE && (
+              <div className="m-me-grid">
+                {[
+                  { to: "/history", icon: History, label: "历史记录" },
+                  { to: "/favorites", icon: Bookmark, label: "收藏" },
+                  { to: "/watch-later", icon: Clock, label: "稍后再看" },
+                  { to: "/following", icon: Users, label: "关注" },
+                ].map(({ to, icon: Icon, label }) => (
+                  <Link key={to} to={to} className="m-me-grid-item">
+                    <Icon className="h-5 w-5" />
+                    <span>{label}</span>
+                  </Link>
+                ))}
+              </div>
+            )}
+
+            <div
+              className={cn(
+                "mt-5 flex flex-wrap gap-6 text-sm",
+                IS_MOBILE && "hidden",
+              )}
+            >
               <Link
                 to="/following"
                 className="transition-colors hover:text-primary"
@@ -485,6 +607,51 @@ export function MyPage() {
               </div>
             )}
 
+            {IS_MOBILE && (
+              <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px]">
+                <Link to="/following">
+                  <span className="font-semibold tabular-nums">
+                    {formatCount(displayProfile.following)}
+                  </span>
+                  <span className="ml-1 text-muted-foreground">关注</span>
+                </Link>
+                <div>
+                  <span className="font-semibold tabular-nums">
+                    {formatCount(displayProfile.fans)}
+                  </span>
+                  <span className="ml-1 text-muted-foreground">粉丝</span>
+                </div>
+                <button type="button" onClick={() => openTab("videos")}>
+                  <span className="font-semibold tabular-nums">
+                    {formatCount(displayProfile.videos)}
+                  </span>
+                  <span className="ml-1 text-muted-foreground">投稿</span>
+                </button>
+                <div>
+                  <span className="font-semibold tabular-nums">
+                    {bcoin || "0"}
+                  </span>
+                  <span className="ml-1 text-muted-foreground">B币</span>
+                </div>
+              </div>
+            )}
+
+            {IS_MOBILE && displayProfile.upowerEnabled ? (
+              <button
+                type="button"
+                className="mt-3 flex w-full items-center gap-2 rounded-xl bg-secondary/45 px-3 py-2.5 text-left transition-colors active:bg-secondary/70"
+                onClick={() => openTab("upower")}
+              >
+                <Zap className="h-4 w-4 text-amber-400" />
+                <span className="text-sm font-medium">充电</span>
+                <span className="ml-auto text-xs text-muted-foreground">
+                  {displayProfile.chargeCount
+                    ? `${displayProfile.chargeCount}人充电`
+                    : "查看充电"}
+                </span>
+              </button>
+            ) : null}
+
             <SpaceTabBar
               className="mt-4"
               tabs={TABS}
@@ -599,7 +766,9 @@ export function MyPage() {
           {tab === "notes" && <MyNotesPanel />}
 
           {visitedTabs.has("account") && (
-            <div className={tab === "account" ? "flex flex-col gap-4" : "hidden"}>
+            <div
+              className={tab === "account" ? "flex flex-col gap-4" : "hidden"}
+            >
               <AccountExtras mid={mid} />
               <MyAccountPanel />
             </div>

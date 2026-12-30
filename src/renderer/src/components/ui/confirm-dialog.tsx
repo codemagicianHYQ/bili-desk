@@ -15,6 +15,7 @@ interface ConfirmDialogProps {
   onConfirm: () => void
   onCancel: () => void
   children?: ReactNode
+  body?: ReactNode
 }
 
 export function ConfirmDialog({
@@ -27,7 +28,8 @@ export function ConfirmDialog({
   loading = false,
   onConfirm,
   onCancel,
-  children
+  children,
+  body
 }: ConfirmDialogProps) {
   useEffect(() => {
     if (!open) return
@@ -86,6 +88,8 @@ export function ConfirmDialog({
             </p>
           )}
         </div>
+
+        {body ? <div className="px-5 pb-1">{body}</div> : null}
 
         <div className="flex gap-2 p-4 pt-3">
           <Button

@@ -8065,6 +8065,9 @@ class BiliApiService {
       accRes,
       settingsRes,
       liveRes,
+      appSpaceRes,
+      garbSkinRes,
+      garbSpaceRes,
     ] = await Promise.all([
       this.client.get("/x/web-interface/card", {
         params: { mid: String(mid), photo: true },
@@ -8096,7 +8099,7 @@ class BiliApiService {
         })
         .catch(() => null),
       axios
-        .get("https://space.bilibili.com/ajax/settings/getSettings", {
+        .get("http://space.bilibili.com/ajax/settings/getSettings", {
           params: { mid: String(mid) },
           headers: {
             ...defaultHeaders(),
@@ -8113,6 +8116,9 @@ class BiliApiService {
           validateStatus: () => true,
         })
         .catch(() => null),
+      this.fetchAppSpace(mid).catch(() => null),
+      this.fetchGarbEquip("skin", mid).catch(() => null),
+      this.fetchGarbEquip("space_bg", mid).catch(() => null),
     ]);
 
     if (cardRes.data?.code !== 0) {
@@ -8188,20 +8194,25 @@ class BiliApiService {
     const seasonCount =
       Number(navnum?.season_num ?? navnum?.season ?? navnum?.channel ?? 0) || 0;
     const pugvCount = Number(navnum?.pugv ?? 0) || 0;
-    const ipLocation = String(
-      accData?.ip_location ?? accData?.location ?? "",
-    ).trim();
     const upowerRaw = accData?.is_upower ?? accData?.upower;
     const upowerObj =
       typeof upowerRaw === "object" && upowerRaw != null
         ? (upowerRaw as { state?: number; is_upower?: boolean })
         : undefined;
+    const elecShow = (
+      accData?.elec as
+        | { show_info?: { show?: boolean; state?: number; total?: number } }
+        | undefined
+    )?.show_info;
+    const chargeCount = Number(elecShow?.total ?? 0) || 0;
     const upowerEnabled =
       upowerRaw === true ||
       upowerRaw === 1 ||
       Number(accData?.upower_flag) > 0 ||
       Number(upowerObj?.state) > 0 ||
-      upowerObj?.is_upower === true;
+      upowerObj?.is_upower === true ||
+      elecShow?.show === true ||
+      Number(elecShow?.state) > 0;
 
     // navnum.favourite 是 { master, guest }，不是数字
     const favRaw = navnum?.favourite as
@@ -8221,6 +8232,79 @@ class BiliApiService {
       payload?.live_room,
       accData?.live_room,
     );
+
+    const appSpace =
+      appSpaceRes && (appSpaceRes as AxiosResponse).data?.code === 0
+        ? ((appSpaceRes as AxiosResponse).data?.data as Record<string, unknown>)
+        : undefined;
+    const appImages = appSpace?.images as
+      | {
+          imgUrl?: string;
+          night_imgurl?: string;
+          digital_info?: { cut_space_bg?: string };
+          collection_top_simple?: {
+            top?: {
+              result?: Array<{
+                item?: {
+                  image?: { default_image?: string; long_image?: string };
+                  extra?: { show_in_space?: boolean };
+                };
+              }>;
+            };
+          };
+        }
+      | undefined;
+    const collectionBanner = this.pickCollectionSpaceBanner(appImages);
+    const appCard = appSpace?.card as Record<string, unknown> | undefined;
+    let ipLocation = String(
+      accData?.ip_location ??
+        accData?.location ??
+        appCard?.ip_location ??
+        appSpace?.ip_location ??
+        "",
+    )
+      .replace(/^IP属地[:：]?\s*/i, "")
+      .trim();
+    const selfMid = Number(appStore.get("user")?.mid ?? 0);
+    if (!ipLocation && selfMid > 0 && selfMid === mid) {
+      ipLocation = await this.fetchSelfIpProvince();
+    }
+    const garbSkin = garbSkinRes;
+    const garbSpace = garbSpaceRes;
+    const spaceBg = this.pickGarbImage(garbSpace, [
+      "image1_landscape",
+      "image1_portrait",
+      "image_cover",
+    ]);
+    const meBanner =
+      selfMid === mid
+        ? this.pickGarbImage(garbSkin, [
+            "head_myself_squared_bg",
+            "head_myself_bg",
+            "image_cover",
+          ])
+        : "";
+    const vipRaw = (accData?.vip ?? card?.vip ?? appCard?.vip) as
+      | {
+          type?: number;
+          vipType?: number;
+          status?: number;
+          vipStatus?: number;
+          label?: { text?: string };
+          vip?: { label?: { text?: string }; status?: number; type?: number };
+        }
+      | undefined;
+    const vipLabel = String(
+      vipRaw?.label?.text ?? vipRaw?.vip?.label?.text ?? "",
+    ).trim();
+    const vipOn =
+      Number(
+        vipRaw?.status ?? vipRaw?.vipStatus ?? vipRaw?.vip?.status ?? 0,
+      ) === 1 || Boolean(vipLabel);
+    const pendantRaw = (accData?.pendant ??
+      card?.pendant ??
+      appCard?.pendant) as { image?: string } | undefined;
+    const pendant = this.normalizeBfsUrl(String(pendantRaw?.image ?? ""));
 
     const sexRaw = String(card?.sex ?? accData?.sex ?? "").trim();
 
@@ -8243,18 +8327,31 @@ class BiliApiService {
       likes: Number(payload?.like_num ?? upstat?.likes ?? 0) || 0,
       archiveViews: Number(archiveStat?.view ?? 0) || 0,
       favourites,
-      topPhoto: this.pickSpaceTopPhoto(
-        accData,
-        (payload?.space as { l_img?: string; s_img?: string } | undefined) ??
-          (card?.space as { l_img?: string; s_img?: string } | undefined),
-        toutu,
-      ),
+      topPhoto:
+        collectionBanner ||
+        spaceBg ||
+        this.pickSpaceTopPhoto(
+          accData,
+          (payload?.space as { l_img?: string; s_img?: string } | undefined) ??
+            (card?.space as { l_img?: string; s_img?: string } | undefined),
+          toutu,
+          appImages,
+        ),
+      meBanner: meBanner || undefined,
+      vipLabel: vipOn
+        ? vipLabel ||
+          (Number(vipRaw?.type ?? vipRaw?.vipType ?? vipRaw?.vip?.type) === 2
+            ? "年度大会员"
+            : "大会员")
+        : undefined,
+      pendant: /^https:\/\//i.test(pendant) ? pendant : undefined,
       ipLocation: ipLocation || undefined,
       articleCount,
       opusCount,
       seasonCount,
       pugvCount,
       upowerEnabled,
+      chargeCount: chargeCount || undefined,
       isLive: live.isLive,
       liveRoomId: live.roomId,
     };
@@ -8282,13 +8379,137 @@ class BiliApiService {
     return { isLive: false };
   }
 
+  private async fetchGarbEquip(part: string, mid: number) {
+    const selfMid = Number(appStore.get("user")?.mid ?? 0);
+    if (!selfMid || selfMid !== mid) return null;
+    const res = await this.client.get("/x/garb/user/equip", {
+      params: { part, mid: String(mid) },
+      headers: { Referer: `https://space.bilibili.com/${mid}` },
+      validateStatus: () => true,
+      timeout: 8000,
+    });
+    if (res.data?.code !== 0) return null;
+    return (res.data?.data as Record<string, unknown> | undefined) ?? null;
+  }
+
+  private pickGarbImage(
+    data: Record<string, unknown> | null | undefined,
+    keys: string[],
+  ): string {
+    const item = data?.item as
+      | { properties?: Record<string, unknown> }
+      | undefined;
+    const props = item?.properties ?? {};
+    for (const key of keys) {
+      const url = this.normalizeBfsUrl(String(props[key] ?? ""));
+      if (/^https:\/\//i.test(url)) return url;
+    }
+    return "";
+  }
+
+  private async fetchSelfIpProvince(): Promise<string> {
+    try {
+      const res = await this.client.get("/x/web-interface/zone", {
+        validateStatus: () => true,
+        timeout: 6000,
+      });
+      const data = res.data?.data as
+        | { province?: string; city?: string }
+        | undefined;
+      return String(data?.province || data?.city || "")
+        .replace(/省$/, "")
+        .trim();
+    } catch {
+      return "";
+    }
+  }
+
+  private pickCollectionSpaceBanner(
+    images:
+      | {
+          collection_top_simple?: {
+            top?: {
+              result?: Array<{
+                item?: {
+                  image?: { default_image?: string; long_image?: string };
+                  extra?: { show_in_space?: boolean };
+                };
+              }>;
+            };
+          };
+        }
+      | undefined,
+  ): string {
+    const rows = images?.collection_top_simple?.top?.result;
+    if (!Array.isArray(rows)) return "";
+    for (const row of rows) {
+      if (row?.item?.extra?.show_in_space === false) continue;
+      const url = this.normalizeBfsUrl(
+        String(
+          row?.item?.image?.default_image || row?.item?.image?.long_image || "",
+        ),
+      );
+      if (/^https:\/\//i.test(url)) return url;
+    }
+    return "";
+  }
+
+  /** APP 空间主页：TV 签名后即可拿到 images.imgUrl 和收藏集头图。 */
+  private async fetchAppSpace(mid: number) {
+    const accessKey = String(appStore.get("accessToken") ?? "").trim();
+    const params = this.buildTvSignedParams({
+      ...(accessKey ? { access_key: accessKey } : {}),
+      vmid: mid,
+      build: 8130300,
+      mobi_app: "android",
+      platform: "android",
+    });
+    const headers = {
+      ...defaultHeaders(),
+      Cookie: getCookieString(),
+      Referer: `https://space.bilibili.com/${mid}`,
+    };
+    const hosts = [
+      "https://app.bilibili.com/x/v2/space",
+      "https://app.biliapi.com/x/v2/space",
+    ];
+    let last: AxiosResponse | null = null;
+    for (const url of hosts) {
+      const res = await axios.get(url, {
+        params,
+        headers,
+        validateStatus: () => true,
+        timeout: 8000,
+      });
+      last = res;
+      if (res.data?.code === 0 && res.data?.data) return res;
+    }
+    return last;
+  }
+
+  private isDefaultSpacePhoto(url: string): boolean {
+    return /(?:cb1c3ef50e22b6096fde67febe863494caefebad|768cc4fd97618cf589d23c2711a1d1a729f42235|87277d30cd19edcec9db466a9a3e556aeb0bc0ed|0977767b2e79d8ad0a36a731068a83d7|1sz3p8w2Sk|LRjqHhi0wL)/i.test(
+      url,
+    );
+  }
+
   private pickSpaceTopPhoto(
     accData: Record<string, unknown> | undefined,
     cardSpace: { l_img?: string; s_img?: string } | undefined,
     toutu: { l_img?: string; s_img?: string } | undefined,
+    appImages?: {
+      imgUrl?: string;
+      night_imgurl?: string;
+      digital_info?: { cut_space_bg?: string };
+    },
   ): string {
     const v2 = accData?.top_photo_v2 as
-      | { l_img?: string; thumbnail_img?: string; sid?: number }
+      | {
+          l_img?: string;
+          l_200h_img?: string;
+          thumbnail_img?: string;
+          sid?: number;
+        }
       | undefined;
     const accSpace = accData?.space as
       | { l_img?: string; s_img?: string }
@@ -8296,19 +8517,26 @@ class BiliApiService {
     const candidates = [
       accData?.top_photo,
       v2?.l_img,
-      v2?.thumbnail_img,
+      appImages?.imgUrl,
+      appImages?.digital_info?.cut_space_bg,
+      appImages?.night_imgurl,
+      toutu?.l_img,
       accSpace?.l_img,
       cardSpace?.l_img,
-      toutu?.l_img,
+      v2?.l_200h_img,
+      v2?.thumbnail_img,
       accSpace?.s_img,
       cardSpace?.s_img,
       toutu?.s_img,
     ];
+    let fallback = "";
     for (const raw of candidates) {
       const url = this.normalizeBfsUrl(String(raw ?? ""));
-      if (/^https:\/\//i.test(url)) return url;
+      if (!/^https:\/\//i.test(url)) continue;
+      if (!this.isDefaultSpacePhoto(url)) return url;
+      if (!fallback) fallback = url;
     }
-    return "";
+    return fallback;
   }
 
   async getUpRelation(mid: number): Promise<UpRelation> {
@@ -10531,6 +10759,8 @@ class BiliApiService {
       danmaku: (stat?.danmaku as number) ?? 0,
       owner: { mid, name, face: "" },
       pubdate: (archive.ptime as number) ?? (archive.ctime as number) ?? 0,
+      selfOnly:
+        Number(archive.is_only_self) === 1 || Number(archive.state) === -50,
     };
   }
 
@@ -12495,10 +12725,7 @@ class BiliApiService {
     }
     const data = (res.data?.data ?? {}) as Record<string, unknown>;
     const top = this.asPlainRecord(data.top_details) ?? data;
-    const info = (top.topic_item ?? top.info ?? top) as Record<
-      string,
-      unknown
-    >;
+    const info = (top.topic_item ?? top.info ?? top) as Record<string, unknown>;
     return {
       id: topicId,
       name: String(info.name ?? info.topic_name ?? "").trim(),

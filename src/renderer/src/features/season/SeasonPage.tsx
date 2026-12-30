@@ -110,7 +110,10 @@ export function SeasonPage() {
   return (
     <div className="flex h-full flex-col">
       <PageBackHeader fallback="/" label="返回" />
-      <div ref={scrollRef} className="scrollbar-overlay min-h-0 flex-1 overflow-y-auto">
+      <div
+        ref={scrollRef}
+        className="scrollbar-overlay min-h-0 flex-1 overflow-y-auto"
+      >
         <div className="m-season mx-auto max-w-5xl space-y-4 px-6 py-5">
           {loading && (
             <p className="flex items-center text-sm text-muted-foreground">
@@ -129,7 +132,7 @@ export function SeasonPage() {
           {detail && (
             <>
               <div className="flex items-start justify-between gap-3">
-                <div>
+                <div className="min-w-0 flex-1">
                   <h1 className="text-xl font-semibold">{detail.title}</h1>
                   {detail.score > 0 && (
                     <p className="mt-1 text-sm text-primary">
@@ -140,7 +143,15 @@ export function SeasonPage() {
                     <SeasonInfo title={detail.title} info={detail.extras} />
                   )}
                   {detail.evaluate && (
-                    <p className="m-desc mt-2 text-sm leading-relaxed text-muted-foreground" onClick={IS_MOBILE ? (e) => e.currentTarget.classList.toggle("m-desc-open") : undefined}>
+                    <p
+                      className="m-desc mt-2 text-sm leading-relaxed text-muted-foreground"
+                      onClick={
+                        IS_MOBILE
+                          ? (e) =>
+                              e.currentTarget.classList.toggle("m-desc-open")
+                          : undefined
+                      }
+                    >
                       {detail.evaluate}
                     </p>
                   )}
@@ -160,7 +171,10 @@ export function SeasonPage() {
                       : "追番"}
                 </button>
               </div>
-              <div ref={playerRef} className="m-season-player aspect-video w-full scroll-mt-4 overflow-hidden rounded-xl bg-black">
+              <div
+                ref={playerRef}
+                className="m-season-player aspect-video w-full scroll-mt-4 overflow-hidden rounded-xl bg-black"
+              >
                 {playInfo && episode ? (
                   <VideoPlayer
                     className="h-full w-full"
@@ -177,9 +191,14 @@ export function SeasonPage() {
                   </div>
                 )}
               </div>
-              {IS_MOBILE && playInfo && episode && <MobileDanmakuBar bvid={episode.bvid} cid={episode.cid} />}
+              {IS_MOBILE && playInfo && episode && (
+                <MobileDanmakuBar bvid={episode.bvid} cid={episode.cid} />
+              )}
               {detail.extras && (
-                <SeasonSeries current={detail.seasonId} series={detail.extras.series} />
+                <SeasonSeries
+                  current={detail.seasonId}
+                  series={detail.extras.series}
+                />
               )}
               <div
                 className={cn(
@@ -229,12 +248,18 @@ export function SeasonPage() {
                   active={episode?.epId}
                   onPick={(item) => {
                     setEpisode(item);
-                    playerRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+                    playerRef.current?.scrollIntoView({
+                      behavior: "smooth",
+                      block: "start",
+                    });
                   }}
                 />
               )}
               {detail.mediaId ? (
-                <SeasonRelated key={`related-${detail.seasonId}`} seasonId={detail.seasonId} />
+                <SeasonRelated
+                  key={`related-${detail.seasonId}`}
+                  seasonId={detail.seasonId}
+                />
               ) : null}
               {detail.mediaId ? (
                 <div className="pt-4">

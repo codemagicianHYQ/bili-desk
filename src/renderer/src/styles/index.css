@@ -216,10 +216,9 @@
   body {
     @apply bg-background text-foreground antialiased;
     font-family:
-      "Segoe UI",
-      system-ui,
-      -apple-system,
-      sans-serif;
+      "Segoe UI Variable Text", "Segoe UI", "PingFang SC", "Microsoft YaHei UI",
+      "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+    letter-spacing: 0.01em;
   }
 
   /* 窗口常开透明：非玻璃主题必须实色盖住，避免透出桌面 */
@@ -1399,7 +1398,16 @@ html[data-theme-preset="glass"] #root {
 
 html[data-theme-preset="glass"] body {
   font-family:
-    -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui,
+    "Segoe UI Variable Text",
+    -apple-system,
+    BlinkMacSystemFont,
+    "SF Pro Text",
+    "PingFang SC",
+    "Microsoft YaHei UI",
+    "Microsoft YaHei",
+    "Noto Sans SC",
+    "Segoe UI",
+    system-ui,
     sans-serif;
 }
 

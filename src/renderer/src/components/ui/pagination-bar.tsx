@@ -89,7 +89,9 @@ export function PaginationBar({
         : `共 ${Math.max(totalPages, page)} 页，跳至`;
 
     return (
-      <div className={cn("border-t border-border px-6 py-3", className)}>
+      <div
+        className={cn("m-pager border-t border-border px-6 py-3", className)}
+      >
         <div className="flex flex-wrap items-center gap-2">
           {page > 1 && (
             <button
@@ -131,7 +133,7 @@ export function PaginationBar({
             下一页
           </button>
           <form
-            className="ml-auto flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground"
+            className="m-pager-jump ml-auto flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground"
             onSubmit={(event) => {
               event.preventDefault();
               handleJump();
@@ -156,7 +158,7 @@ export function PaginationBar({
   }
 
   return (
-    <div className={cn("border-t border-border px-6 py-3", className)}>
+    <div className={cn("m-pager border-t border-border px-6 py-3", className)}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         {info ? (
           <div className="text-xs text-muted-foreground">{info}</div>
@@ -172,6 +174,7 @@ export function PaginationBar({
             type="button"
             size="sm"
             variant="outline"
+            className="m-pager-home"
             disabled={disabled || page <= 1}
             onClick={() => onPageChange(1)}
           >
@@ -204,7 +207,7 @@ export function PaginationBar({
             <ChevronRight className="h-4 w-4" />
           </Button>
           <form
-            className="flex items-center gap-1.5"
+            className="m-pager-jump flex items-center gap-1.5"
             onSubmit={(event) => {
               event.preventDefault();
               handleJump();

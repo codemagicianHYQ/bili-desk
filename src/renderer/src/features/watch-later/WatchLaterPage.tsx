@@ -14,6 +14,7 @@ import { TOVIEW_MAX, useWatchLaterStore } from "@/stores/watch-later-store";
 import { VideoCard } from "@/components/video/VideoCard";
 import { useChargeOnlyFilter } from "@/components/video/charge-badge";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { SlidingTrack } from "@/components/ui/sliding-track";
 import { PaginationBar } from "@/components/ui/pagination-bar";
 import { cn, formatDuration } from "@/lib/utils";
@@ -157,6 +158,7 @@ export function WatchLaterPage() {
   const [selectedBvids, setSelectedBvids] = useState<Set<string>>(new Set());
   const [batchRemoving, setBatchRemoving] = useState(false);
   const [clearing, setClearing] = useState(false);
+  const [clearOfficialOpen, setClearOfficialOpen] = useState(false);
   const [onlyCharge, setOnlyCharge] = useState(false);
   const [searchInput, setSearchInput] = useState("");
   const [keyword, setKeyword] = useState("");
@@ -479,17 +481,7 @@ export function WatchLaterPage() {
                 size="sm"
                 variant="outline"
                 disabled={clearing}
-                onClick={() => {
-                  if (
-                    !window.confirm("清空 B 站官方稍后再看？本地列表不受影响。")
-                  ) {
-                    return;
-                  }
-                  setClearing(true);
-                  void clearOfficial()
-                    .catch(() => undefined)
-                    .finally(() => setClearing(false));
-                }}
+                onClick={() => setClearOfficialOpen(true)}
               >
                 {clearing ? "清空中..." : "清空官方"}
               </Button>
@@ -703,6 +695,26 @@ export function WatchLaterPage() {
           )}
         </div>
       </div>
+      <ConfirmDialog
+        open={clearOfficialOpen}
+        title="清空官方稍后再看？"
+        description="本地列表不受影响。清空后会同步到 B 站账号。"
+        confirmLabel="清空官方"
+        destructive
+        loading={clearing}
+        onConfirm={() => {
+          setClearing(true);
+          void clearOfficial()
+            .catch(() => undefined)
+            .finally(() => {
+              setClearing(false);
+              setClearOfficialOpen(false);
+            });
+        }}
+        onCancel={() => {
+          if (!clearing) setClearOfficialOpen(false);
+        }}
+      />
     </div>
   );
 }

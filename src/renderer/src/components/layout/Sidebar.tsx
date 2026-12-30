@@ -168,9 +168,9 @@ export function Sidebar() {
     <aside
       data-app-chrome
       data-app-sidebar
-      className="bili-glass flex w-56 shrink-0 flex-col border-r border-border bg-card/30 px-3 py-4"
+      className="bili-glass flex h-full min-h-0 w-56 shrink-0 flex-col overflow-hidden border-r border-border bg-card/30 px-3 py-4"
     >
-      <div className="mb-8 px-2">
+      <div className="mb-6 shrink-0 px-2">
         <h1 className="text-lg font-semibold tracking-tight">
           Bili<span className="text-primary">Loft</span>
         </h1>
@@ -181,9 +181,9 @@ export function Sidebar() {
 
       <SlidingTrack
         activeId={activeTo}
-        className="flex min-h-0 flex-1 flex-col"
+        className="flex min-h-0 flex-1 flex-col overflow-y-auto"
       >
-        <nav className="relative z-[1] flex flex-1 flex-col gap-1">
+        <nav className="relative z-[1] flex flex-col gap-1">
           {orderedItems.map(({ to, icon: Icon, label }) => {
             const active = activeTo === to;
             return (
@@ -255,7 +255,7 @@ export function Sidebar() {
       {user?.isLogin ? (
         <Link
           to="/me"
-          className="mt-auto flex items-center gap-2 rounded-lg border-t border-border px-3 py-3 text-sm transition-colors hover:bg-secondary"
+          className="mt-3 flex shrink-0 items-center gap-2 rounded-lg border-t border-border px-3 py-3 text-sm transition-colors hover:bg-secondary"
         >
           {user.face ? (
             <BiliImage
@@ -271,7 +271,7 @@ export function Sidebar() {
       ) : (
         <Link
           to="/login"
-          className="mt-auto flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+          className="mt-3 flex shrink-0 items-center gap-3 rounded-lg px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
         >
           <LogIn className="h-4 w-4" />
           登录

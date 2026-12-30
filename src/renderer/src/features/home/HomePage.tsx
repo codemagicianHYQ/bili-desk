@@ -27,10 +27,39 @@ import { SearchLivePanel } from "@/features/home/SearchLivePanel";
 import { Button } from "@/components/ui/button";
 import { PaginationBar } from "@/components/ui/pagination-bar";
 import { SlidingTrack } from "@/components/ui/sliding-track";
-import { Loader2, Search as SearchIcon, ArrowUp, X } from "lucide-react";
+import {
+  Loader2,
+  Search as SearchIcon,
+  ArrowLeft,
+  ArrowUp,
+  Trash2,
+  X,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SEARCH_PAGE_SIZE } from "@/lib/search-page-size";
 import { useFollowedMidSet } from "@/lib/use-followed-mids";
+import { IS_MOBILE } from "@/lib/platform";
+import {
+  APP_OVERLAY_ZCLASS,
+  OverlayPortal,
+} from "@/components/ui/overlay-portal";
+
+const SEARCH_HISTORY_KEY = "bililoft.search.history";
+
+function readSearchHistory(): string[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(SEARCH_HISTORY_KEY) || "[]");
+    return Array.isArray(raw)
+      ? raw.filter((x) => typeof x === "string").slice(0, 12)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeSearchHistory(items: string[]) {
+  localStorage.setItem(SEARCH_HISTORY_KEY, JSON.stringify(items.slice(0, 12)));
+}
 
 const GRID_COLS_CLASS = {
   2: "grid-cols-2",
@@ -167,6 +196,10 @@ export function HomePage() {
   const [suggests, setSuggests] = useState<SearchSuggestItem[]>([]);
   const [hotItems, setHotItems] = useState<HotSearchItem[]>([]);
   const [hotOpen, setHotOpen] = useState(false);
+  const [searchSheet, setSearchSheet] = useState(false);
+  const [searchHistory, setSearchHistory] = useState<string[]>(() =>
+    IS_MOBILE ? readSearchHistory() : [],
+  );
   const [showSuggest, setShowSuggest] = useState(false);
   const [suggestIndex, setSuggestIndex] = useState(-1);
   const suggestSeqRef = useRef(0);
@@ -357,6 +390,17 @@ export function HomePage() {
       setQuery(trimmed);
       setKeyword(trimmed);
       setOrder(nextOrder);
+      setSearchSheet(false);
+      if (IS_MOBILE) {
+        setSearchHistory((prev) => {
+          const next = [
+            trimmed,
+            ...prev.filter((item) => item !== trimmed),
+          ].slice(0, 12);
+          writeSearchHistory(next);
+          return next;
+        });
+      }
       setSearchCategory("all");
       useHomeSearchStore.getState().setSearch(trimmed, nextOrder);
       if (scrollRef.current) scrollRef.current.scrollTop = 0;
@@ -496,6 +540,7 @@ export function HomePage() {
     setSuggests([]);
     setShowSuggest(false);
     setSuggestIndex(-1);
+    setSearchSheet(false);
     searchPageCacheRef.current.clear();
     searchNextApiPageRef.current.clear();
     searchStableTotalRef.current = 0;
@@ -506,8 +551,18 @@ export function HomePage() {
 
   useEffect(() => {
     window.addEventListener("bilimobile:clear-search", clearSearch);
-    return () => window.removeEventListener("bilimobile:clear-search", clearSearch);
+    const closeSheet = () => setSearchSheet(false);
+    window.addEventListener("bilimobile:close-search", closeSheet);
+    return () => {
+      window.removeEventListener("bilimobile:clear-search", clearSearch);
+      window.removeEventListener("bilimobile:close-search", closeSheet);
+    };
   }, [clearSearch]);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle("m-search-open", searchSheet);
+    return () => document.documentElement.classList.remove("m-search-open");
+  }, [searchSheet]);
 
   const pickSuggest = useCallback(
     (value: string) => {
@@ -729,6 +784,17 @@ export function HomePage() {
                 value={keyword}
                 onChange={(event) => setKeyword(event.target.value)}
                 onFocus={() => {
+                  if (IS_MOBILE) {
+                    setSearchSheet(true);
+                    setSearchHistory(readSearchHistory());
+                    if (hotItems.length === 0) {
+                      void window.biliDesk.bili
+                        .getHotSearch()
+                        .then(setHotItems)
+                        .catch(() => setHotItems([]));
+                    }
+                    return;
+                  }
                   if (keyword.trim()) {
                     if (suggests.length > 0) setShowSuggest(true);
                     return;
@@ -746,7 +812,7 @@ export function HomePage() {
                 role="combobox"
                 aria-expanded={showSuggest}
                 aria-autocomplete="list"
-                className="h-9 w-full rounded-lg border border-border bg-secondary/30 pl-9 pr-9 text-sm outline-none transition-colors placeholder:text-muted-foreground focus:border-primary/50 focus:ring-2 focus:ring-primary/20"
+                className="m-search-input h-9 w-full rounded-lg border border-border bg-secondary/30 pl-9 pr-9 text-sm outline-none transition-colors placeholder:text-muted-foreground focus:border-primary/50 focus:ring-2 focus:ring-primary/20"
               />
               {keyword && (
                 <button
@@ -758,37 +824,40 @@ export function HomePage() {
                   <X className="h-3.5 w-3.5" />
                 </button>
               )}
-              {hotOpen && !keyword.trim() && hotItems.length > 0 && (
-                <ul
-                  data-glass-popover=""
-                  role="listbox"
-                  className="bili-glass absolute left-0 right-0 top-[calc(100%+4px)] z-50 max-h-80 overflow-y-auto rounded-xl border border-border bg-card/40 py-1 shadow-2xl"
-                >
-                  <li className="px-3 py-1.5 text-xs text-muted-foreground">
-                    热搜
-                  </li>
-                  {hotItems.map((item, index) => (
-                    <li key={item.keyword}>
-                      <button
-                        type="button"
-                        className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-secondary/80"
-                        onMouseDown={(event) => {
-                          event.preventDefault();
-                          setHotOpen(false);
-                          pickSuggest(item.keyword);
-                        }}
-                      >
-                        <span className="w-5 text-xs text-muted-foreground">
-                          {index + 1}
-                        </span>
-                        <span className="min-w-0 flex-1 truncate">
-                          {item.showName || item.keyword}
-                        </span>
-                      </button>
+              {hotOpen &&
+                !IS_MOBILE &&
+                !keyword.trim() &&
+                hotItems.length > 0 && (
+                  <ul
+                    data-glass-popover=""
+                    role="listbox"
+                    className="bili-glass absolute left-0 right-0 top-[calc(100%+4px)] z-50 max-h-80 overflow-y-auto rounded-xl border border-border bg-card/40 py-1 shadow-2xl"
+                  >
+                    <li className="px-3 py-1.5 text-xs text-muted-foreground">
+                      热搜
                     </li>
-                  ))}
-                </ul>
-              )}
+                    {hotItems.map((item, index) => (
+                      <li key={item.keyword}>
+                        <button
+                          type="button"
+                          className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-secondary/80"
+                          onMouseDown={(event) => {
+                            event.preventDefault();
+                            setHotOpen(false);
+                            pickSuggest(item.keyword);
+                          }}
+                        >
+                          <span className="w-5 text-xs text-muted-foreground">
+                            {index + 1}
+                          </span>
+                          <span className="min-w-0 flex-1 truncate">
+                            {item.showName || item.keyword}
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               {showSuggest && suggests.length > 0 && (
                 <ul
                   data-glass-popover=""
@@ -826,6 +895,7 @@ export function HomePage() {
             <Button
               type="submit"
               size="sm"
+              className={IS_MOBILE ? "hidden" : undefined}
               disabled={(!keyword.trim() && !defaultSearch) || searchLoading}
             >
               {searchLoading ? (
@@ -1150,6 +1220,120 @@ export function HomePage() {
           </Button>
         )}
       </div>
+      {IS_MOBILE && searchSheet && (
+        <OverlayPortal>
+          <div
+            className={cn("m-search-sheet fixed inset-0", APP_OVERLAY_ZCLASS)}
+          >
+            <form
+              className="m-search-sheet-bar"
+              onSubmit={(event) => {
+                handleSubmit(event);
+              }}
+            >
+              <button
+                type="button"
+                className="m-search-sheet-back"
+                aria-label="关闭搜索"
+                onClick={() => setSearchSheet(false)}
+              >
+                <ArrowLeft className="h-5 w-5" />
+              </button>
+              <div className="relative min-w-0 flex-1">
+                <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <input
+                  autoFocus
+                  type="search"
+                  value={keyword}
+                  onChange={(event) => setKeyword(event.target.value)}
+                  placeholder={defaultSearch?.show || "搜索视频、用户..."}
+                  className="h-10 w-full rounded-full border-0 bg-secondary/70 pl-9 pr-9 text-sm outline-none"
+                />
+                {keyword && (
+                  <button
+                    type="button"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-muted-foreground"
+                    aria-label="清除"
+                    onClick={() => setKeyword("")}
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
+              <button type="submit" className="m-search-sheet-go">
+                搜索
+              </button>
+            </form>
+            <div className="m-search-sheet-body">
+              {keyword.trim() && suggests.length > 0 ? (
+                <ul>
+                  {suggests.map((item) => (
+                    <li key={item.value}>
+                      <button
+                        type="button"
+                        onClick={() => pickSuggest(item.value)}
+                      >
+                        {highlightSuggest(item.value, keyword)}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <>
+                  {searchHistory.length > 0 && (
+                    <section>
+                      <div className="m-search-sheet-head">
+                        <span>搜索历史</span>
+                        <button
+                          type="button"
+                          aria-label="清空搜索历史"
+                          onClick={() => {
+                            writeSearchHistory([]);
+                            setSearchHistory([]);
+                          }}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                      <div className="m-search-chips">
+                        {searchHistory.map((item) => (
+                          <button
+                            key={item}
+                            type="button"
+                            onClick={() => pickSuggest(item)}
+                          >
+                            {item}
+                          </button>
+                        ))}
+                      </div>
+                    </section>
+                  )}
+                  <section>
+                    <div className="m-search-sheet-head">
+                      <span>bilibili 热搜</span>
+                    </div>
+                    <ol className="m-search-hot">
+                      {hotItems.map((item, index) => (
+                        <li key={item.keyword}>
+                          <button
+                            type="button"
+                            onClick={() => pickSuggest(item.keyword)}
+                          >
+                            <span className={index < 3 ? "hot" : ""}>
+                              {index + 1}
+                            </span>
+                            <span>{item.showName || item.keyword}</span>
+                          </button>
+                        </li>
+                      ))}
+                    </ol>
+                  </section>
+                </>
+              )}
+            </div>
+          </div>
+        </OverlayPortal>
+      )}
     </div>
   );
 }

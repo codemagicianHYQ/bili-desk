@@ -63,7 +63,9 @@ export function TopBar({ title, subtitle }: TopBarProps) {
   const isVideo = location.pathname.startsWith("/video/");
   const isLive = location.pathname.startsWith("/live/");
   const showBack = IS_MOBILE
-    ? !["/", "/dynamics", "/messages", "/me"].includes(location.pathname)
+    ? !["/", "/dynamics", "/messages", "/me"].includes(location.pathname) &&
+      !isVideo &&
+      !isLive
     : isVideo || isLive;
   const shareUrl = !IS_MOBILE
     ? ""
@@ -87,7 +89,7 @@ export function TopBar({ title, subtitle }: TopBarProps) {
     isVideo ||
     isLive;
   const showGridPicker =
-    (isHome && !isHomeBangumi) || isWatchLater || isUpSpace;
+    !IS_MOBILE && ((isHome && !isHomeBangumi) || isWatchLater || isUpSpace);
   const homeTabs = [
     { id: "video" as const, label: "视频" },
     { id: "region" as const, label: "分区" },
@@ -198,6 +200,8 @@ export function TopBar({ title, subtitle }: TopBarProps) {
                               ? "刷新直播"
                               : "刷新稍后再看";
 
+  if (IS_MOBILE && (isVideo || isLive)) return null;
+
   return (
     <header
       data-app-chrome
@@ -275,6 +279,7 @@ export function TopBar({ title, subtitle }: TopBarProps) {
             <Share2 className="h-4 w-4" />
           </Button>
         )}
+        {!IS_MOBILE && (
         <Button
           type="button"
           variant="ghost"
@@ -305,10 +310,11 @@ export function TopBar({ title, subtitle }: TopBarProps) {
             {incognitoMode ? "无痕中" : "无痕"}
           </span>
         </Button>
+        )}
 
         {showGridPicker && <HomeGridLayoutPicker />}
-        {isFavorites && <HomeGridLayoutPicker target="favorites" />}
-        {(!IS_MOBILE || isHome || location.pathname === "/me") && <ThemeCustomizer />}
+        {isFavorites && !IS_MOBILE && <HomeGridLayoutPicker target="favorites" />}
+        {(!IS_MOBILE || location.pathname === "/me") && <ThemeCustomizer />}
 
         {IS_MOBILE && user?.isLogin ? null : user?.isLogin ? (
           <Link to="/me">

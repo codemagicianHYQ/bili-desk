@@ -26,6 +26,7 @@ import {
   useCoverChargeBadge,
 } from "@/components/video/charge-badge";
 import { BiliImage } from "@/components/ui/bili-image";
+import { AppSelect } from "@/components/ui/app-select";
 import { Button } from "@/components/ui/button";
 import { PaginationBar } from "@/components/ui/pagination-bar";
 import { SlidingTrack } from "@/components/ui/sliding-track";
@@ -175,7 +176,9 @@ export function PopularPage() {
   const [followOnly, setFollowOnly] = useState(false);
   const [followLoading, setFollowLoading] = useState(false);
   const [filtersCollapsed, setFiltersCollapsed] = useState(
-    () => (localStorage.getItem(FILTERS_COLLAPSED_KEY) ?? (isPhoneWidth() ? "1" : "0")) === "1",
+    () =>
+      (localStorage.getItem(FILTERS_COLLAPSED_KEY) ??
+        (isPhoneWidth() ? "1" : "0")) === "1",
   );
   const toggleFiltersCollapsed = useCallback(() => {
     setFiltersCollapsed((prev) => {
@@ -361,28 +364,31 @@ export function PopularPage() {
     }
   }, []);
 
-  const loadWeeklySeries = useCallback(async (number: number, force = false) => {
-    if (!number) return;
-    const cached = force ? undefined : weeklyCacheRef.current.get(number);
-    if (cached) {
-      setWeeklyVideos(cached.videos);
-      setWeeklyHint(cached.hint);
-      return;
-    }
-    setWeeklyLoading(true);
-    setWeeklyError("");
-    try {
-      const detail = await window.biliDesk.bili.getWeeklySeries(number);
-      const hint = detail.subject || detail.reminder || "";
-      weeklyCacheRef.current.set(number, { videos: detail.videos, hint });
-      setWeeklyVideos(detail.videos);
-      setWeeklyHint(hint);
-    } catch (err) {
-      setWeeklyError(formatError(err, "每周必看加载失败"));
-    } finally {
-      setWeeklyLoading(false);
-    }
-  }, []);
+  const loadWeeklySeries = useCallback(
+    async (number: number, force = false) => {
+      if (!number) return;
+      const cached = force ? undefined : weeklyCacheRef.current.get(number);
+      if (cached) {
+        setWeeklyVideos(cached.videos);
+        setWeeklyHint(cached.hint);
+        return;
+      }
+      setWeeklyLoading(true);
+      setWeeklyError("");
+      try {
+        const detail = await window.biliDesk.bili.getWeeklySeries(number);
+        const hint = detail.subject || detail.reminder || "";
+        weeklyCacheRef.current.set(number, { videos: detail.videos, hint });
+        setWeeklyVideos(detail.videos);
+        setWeeklyHint(hint);
+      } catch (err) {
+        setWeeklyError(formatError(err, "每周必看加载失败"));
+      } finally {
+        setWeeklyLoading(false);
+      }
+    },
+    [],
+  );
 
   const loadPrecious = useCallback(async (force = false) => {
     if (!force && preciousLoadedRef.current) return;
@@ -562,7 +568,7 @@ export function PopularPage() {
         <SlidingTrack
           activeId={tab}
           indicator="underline"
-          className="flex flex-wrap gap-1"
+          className="m-chips flex flex-wrap gap-1"
         >
           {TABS.map((item) => {
             const Icon = item.icon;
@@ -603,35 +609,31 @@ export function PopularPage() {
             {tab === "precious" && preciousHint ? ` · ${preciousHint}` : ""}
           </p>
           {tab === "weekly" && weeklyList.length > 0 ? (
-            <select
-              className="h-8 rounded-md border border-border bg-background px-2 text-xs"
-              value={weeklyNumber}
-              onChange={(event) => setWeeklyNumber(Number(event.target.value))}
-            >
-              {weeklyByYear.map(([year, items]) => (
-                <optgroup key={year} label={year}>
-                  {items.map((item) => (
-                    <option key={item.number} value={item.number}>
-                      {item.name || `第 ${item.number} 期`}
-                      {item.subject ? ` · ${item.subject}` : ""}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-            </select>
+            <AppSelect
+              className="h-8 max-w-[58%] rounded-md border border-border bg-background px-2 text-xs"
+              title="选择期数"
+              value={String(weeklyNumber)}
+              onChange={(value) => setWeeklyNumber(Number(value))}
+              options={weeklyByYear.flatMap(([year, items]) =>
+                items.map((item) => ({
+                  value: String(item.number),
+                  group: year,
+                  label: `${item.name || `第 ${item.number} 期`}${item.subject ? ` · ${item.subject}` : ""}`,
+                })),
+              )}
+            />
           ) : null}
           {tab === "music" && musicPeriods.length > 0 ? (
-            <select
-              className="h-8 rounded-md border border-border bg-background px-2 text-xs"
-              value={musicListId}
-              onChange={(event) => setMusicListId(Number(event.target.value))}
-            >
-              {musicPeriods.map((item) => (
-                <option key={item.listId} value={item.listId}>
-                  {formatMusicPeriod(item)}
-                </option>
-              ))}
-            </select>
+            <AppSelect
+              className="h-8 max-w-[58%] rounded-md border border-border bg-background px-2 text-xs"
+              title="选择期数"
+              value={String(musicListId)}
+              onChange={(value) => setMusicListId(Number(value))}
+              options={musicPeriods.map((item) => ({
+                value: String(item.listId),
+                label: formatMusicPeriod(item),
+              }))}
+            />
           ) : null}
         </div>
 
@@ -662,93 +664,93 @@ export function PopularPage() {
         {tab === "popular" && popularVideos.length > 0 ? (
           <div className="space-y-2 pb-3">
             <div className="flex items-start gap-1.5">
-            <SlidingTrack
-              activeId={partition ?? "all"}
-              className={cn(
-                "flex min-w-0 flex-1 flex-wrap items-center gap-1.5",
-                filtersCollapsed && "max-h-6 overflow-hidden",
-              )}
-            >
-              <button
-                type="button"
-                data-slide-id="all"
-                onClick={() => {
-                  setPartition(null);
-                  setSubPartition(null);
-                }}
+              <SlidingTrack
+                activeId={partition ?? "all"}
                 className={cn(
-                  "relative z-[1] rounded-full px-2.5 py-1 text-xs transition-colors",
-                  partition === null
-                    ? "text-primary"
-                    : "bg-secondary text-muted-foreground hover:text-foreground",
+                  "flex min-w-0 flex-1 flex-wrap items-center gap-1.5",
+                  filtersCollapsed && "max-h-6 overflow-hidden",
                 )}
               >
-                全部 {followScoped.length}
-              </button>
-              {(filtersCollapsed && partition
-                ? [
-                    ...partitionCounts.filter(([name]) => name === partition),
-                    ...partitionCounts.filter(([name]) => name !== partition),
-                  ]
-                : partitionCounts
-              ).map(([name, count]) => (
                 <button
-                  key={name}
                   type="button"
-                  data-slide-id={name}
+                  data-slide-id="all"
                   onClick={() => {
-                    setPartition(name);
+                    setPartition(null);
                     setSubPartition(null);
                   }}
                   className={cn(
                     "relative z-[1] rounded-full px-2.5 py-1 text-xs transition-colors",
-                    partition === name
+                    partition === null
                       ? "text-primary"
                       : "bg-secondary text-muted-foreground hover:text-foreground",
                   )}
                 >
-                  {name} {count}
+                  全部 {followScoped.length}
                 </button>
-              ))}
-            </SlidingTrack>
-            <div className="flex shrink-0 items-center gap-1.5">
-              {isLogin ? (
+                {(filtersCollapsed && partition
+                  ? [
+                      ...partitionCounts.filter(([name]) => name === partition),
+                      ...partitionCounts.filter(([name]) => name !== partition),
+                    ]
+                  : partitionCounts
+                ).map(([name, count]) => (
+                  <button
+                    key={name}
+                    type="button"
+                    data-slide-id={name}
+                    onClick={() => {
+                      setPartition(name);
+                      setSubPartition(null);
+                    }}
+                    className={cn(
+                      "relative z-[1] rounded-full px-2.5 py-1 text-xs transition-colors",
+                      partition === name
+                        ? "text-primary"
+                        : "bg-secondary text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    {name} {count}
+                  </button>
+                ))}
+              </SlidingTrack>
+              <div className="flex shrink-0 items-center gap-1.5">
+                {isLogin ? (
+                  <button
+                    type="button"
+                    onClick={toggleFollowOnly}
+                    title="只看热门里我关注的 UP 主的视频"
+                    className={cn(
+                      "flex items-center gap-1 rounded-full px-2.5 py-1 text-xs transition-colors",
+                      followOnly
+                        ? "bg-primary text-primary-foreground"
+                        : "bg-secondary text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    {followLoading ? (
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                    ) : (
+                      <UserCheck className="h-3 w-3" />
+                    )}
+                    只看我关注的
+                    {followOnly && !followLoading
+                      ? ` ${followScoped.length}`
+                      : ""}
+                  </button>
+                ) : null}
                 <button
                   type="button"
-                  onClick={toggleFollowOnly}
-                  title="只看热门里我关注的 UP 主的视频"
-                  className={cn(
-                    "flex items-center gap-1 rounded-full px-2.5 py-1 text-xs transition-colors",
-                    followOnly
-                      ? "bg-primary text-primary-foreground"
-                      : "bg-secondary text-muted-foreground hover:text-foreground",
-                  )}
+                  onClick={toggleFiltersCollapsed}
+                  title={filtersCollapsed ? "展开全部分区" : "收起分区筛选"}
+                  className="flex items-center gap-0.5 rounded-full bg-secondary px-2 py-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
                 >
-                  {followLoading ? (
-                    <Loader2 className="h-3 w-3 animate-spin" />
+                  {filtersCollapsed ? (
+                    <ChevronDown className="h-3 w-3" />
                   ) : (
-                    <UserCheck className="h-3 w-3" />
+                    <ChevronUp className="h-3 w-3" />
                   )}
-                  只看我关注的
-                  {followOnly && !followLoading
-                    ? ` ${followScoped.length}`
-                    : ""}
+                  {filtersCollapsed ? "展开" : "收起"}
                 </button>
-              ) : null}
-              <button
-                type="button"
-                onClick={toggleFiltersCollapsed}
-                title={filtersCollapsed ? "展开全部分区" : "收起分区筛选"}
-                className="flex items-center gap-0.5 rounded-full bg-secondary px-2 py-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
-              >
-                {filtersCollapsed ? (
-                  <ChevronDown className="h-3 w-3" />
-                ) : (
-                  <ChevronUp className="h-3 w-3" />
-                )}
-                {filtersCollapsed ? "展开" : "收起"}
-              </button>
-            </div>
+              </div>
             </div>
             {!filtersCollapsed && partition && subPartitionCounts.length > 1 ? (
               <div className="flex flex-wrap gap-1.5 border-l-2 border-primary/40 pl-2">

@@ -1,3 +1,4 @@
+import { AppDateField } from "@/components/ui/app-date-field";
 import { isPhoneWidth } from "@/lib/platform";
 import { formatDisplayedError } from "@/lib/ipc-error";
 import {
@@ -30,7 +31,6 @@ import {
   Send,
   Share2,
   Settings2,
-  ShieldAlert,
   Subtitles,
   Trash2,
   UserPlus,
@@ -65,7 +65,7 @@ import { normalizeBiliImage } from "@/lib/bili-image";
 import { openBiliHref } from "@/lib/open-bili-href";
 import { usePageRefresh } from "@/lib/page-refresh";
 import { SlidingTrack } from "@/components/ui/sliding-track";
-import { cn, formatCount } from "@/lib/utils";
+import { cn, formatCount, formatDuration } from "@/lib/utils";
 import { useAppStore } from "@/stores/app-store";
 
 const REFRESH_EVENT = "bilidesk:refresh-messages";
@@ -173,6 +173,48 @@ function formatChatStamp(seconds: number): string {
   return `${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日 ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
+function formatNotifyDay(seconds: number): string {
+  if (!seconds) return "";
+  const date = new Date(seconds * 1000);
+  if (Number.isNaN(date.getTime())) return "";
+  const now = new Date();
+  if (date.toDateString() === now.toDateString()) return "今天";
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  if (date.toDateString() === yesterday.toDateString()) return "昨天";
+  if (date.getFullYear() === now.getFullYear()) {
+    return `${date.getMonth() + 1}月${date.getDate()}日`;
+  }
+  return `${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日`;
+}
+
+function formatNotifyClock(seconds: number): string {
+  if (!seconds) return "";
+  const date = new Date(seconds * 1000);
+  if (Number.isNaN(date.getTime())) return "";
+  return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function formatNotifyStamp(seconds: number, previous?: ChatMessage): string {
+  if (!seconds) return "";
+  const date = new Date(seconds * 1000);
+  if (Number.isNaN(date.getTime())) return "";
+  const clock = formatNotifyClock(seconds);
+  const sameDay =
+    previous &&
+    new Date(previous.time * 1000).toDateString() === date.toDateString();
+  if (sameDay) return clock;
+  if (date.toDateString() === new Date().toDateString()) return clock;
+  if (date.getFullYear() === new Date().getFullYear()) {
+    return `${date.getMonth() + 1}月${date.getDate()}日 ${clock}`;
+  }
+  return `${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日 ${clock}`;
+}
+
+function isMediaNotify(message: ChatMessage): boolean {
+  return Boolean(message.cover || message.authorName || message.views);
+}
+
 function needsChatStamp(
   previous: ChatMessage | undefined,
   current: ChatMessage,
@@ -182,6 +224,17 @@ function needsChatStamp(
   const prevDate = new Date(previous.time * 1000);
   const nextDate = new Date(current.time * 1000);
   return prevDate.toDateString() !== nextDate.toDateString();
+}
+
+function needsNotifyDay(
+  previous: ChatMessage | undefined,
+  current: ChatMessage,
+): boolean {
+  if (!previous) return true;
+  return (
+    new Date(previous.time * 1000).toDateString() !==
+    new Date(current.time * 1000).toDateString()
+  );
 }
 
 function unreadOf(tab: MessageTab, unread: MessageUnread): number {
@@ -711,17 +764,17 @@ function FootprintList({
         </SlidingTrack>
         {range === "custom" && (
           <div className="flex items-center gap-1.5 text-xs">
-            <input
-              type="date"
+            <AppDateField
               value={customFrom}
-              onChange={(e) => setCustomFrom(e.target.value)}
+              aria-label="开始日期"
+              onChange={setCustomFrom}
               className="h-7 rounded-md border border-border bg-background/70 px-2"
             />
             <span className="text-muted-foreground">至</span>
-            <input
-              type="date"
+            <AppDateField
               value={customTo}
-              onChange={(e) => setCustomTo(e.target.value)}
+              aria-label="结束日期"
+              onChange={setCustomTo}
               className="h-7 rounded-md border border-border bg-background/70 px-2"
             />
           </div>
@@ -1138,7 +1191,9 @@ function ChatDesk({
     <div className={cn("m-chat flex h-full min-h-0", selected && "m-chat-open")}>
       {selected && isPhoneWidth() && (
         <button type="button" data-mobile-back className="m-chat-back" onClick={() => setSelectedId("")}>
-          ‹ 返回会话列表
+          <span className="m-chat-back-icon">‹</span>
+          <span className="m-chat-back-title">{selected.name || "会话"}</span>
+          <span className="m-chat-back-icon" />
         </button>
       )}
       <div className="m-chat-list flex w-[320px] shrink-0 flex-col border-r border-border/60">
@@ -1208,7 +1263,7 @@ function ChatDesk({
                   <span className="flex items-center gap-1.5">
                     <span
                       className={cn(
-                        "truncate text-sm font-medium",
+                        "min-w-0 truncate text-sm font-medium",
                         item.special && "text-pink-400",
                       )}
                     >
@@ -1785,6 +1840,9 @@ function ChatPane({
         sessionType,
       );
       setMessages(page.messages);
+      if (session?.systemType) {
+        void enrichNotifyMessages(page.messages).then(setMessages);
+      }
       mergeEmotes(page.emotes);
       setHasMore(page.hasMore);
       setMinSeqno(page.minSeqno);
@@ -1803,7 +1861,7 @@ function ChatPane({
     } finally {
       setLoading(false);
     }
-  }, [sessionType, talkerId]);
+  }, [session?.systemType, sessionType, talkerId]);
 
   useEffect(() => {
     setMessages([]);
@@ -1818,10 +1876,13 @@ function ChatPane({
     const timer = window.setInterval(() => {
       void window.biliDesk.bili
         .getChatMessages(talkerId, sessionType)
-        .then((page) => {
+        .then(async (page) => {
+          const incoming = session?.systemType
+            ? await enrichNotifyMessages(page.messages)
+            : page.messages;
           setMessages((current) => {
             const map = new Map(current.map((item) => [item.seqno, item]));
-            for (const item of page.messages) map.set(item.seqno, item);
+            for (const item of incoming) map.set(item.seqno, item);
             return [...map.values()].sort(
               (a, b) => a.time - b.time || a.seqno.localeCompare(b.seqno),
             );
@@ -1831,7 +1892,7 @@ function ChatPane({
         .catch(() => undefined);
     }, 15000);
     return () => window.clearInterval(timer);
-  }, [pageVisible, sessionType, talkerId]);
+  }, [pageVisible, session?.systemType, sessionType, talkerId]);
 
   useEffect(() => {
     const node = scroller.current;
@@ -1850,8 +1911,11 @@ function ChatPane({
         session.sessionType,
         minSeqno,
       );
+      const incoming = session.systemType
+        ? await enrichNotifyMessages(page.messages)
+        : page.messages;
       setMessages((current) => {
-        const map = new Map(page.messages.map((item) => [item.seqno, item]));
+        const map = new Map(incoming.map((item) => [item.seqno, item]));
         for (const item of current) map.set(item.seqno, item);
         return [...map.values()].sort((a, b) => a.time - b.time);
       });
@@ -1944,14 +2008,14 @@ function ChatPane({
 
   return (
     <div className="flex min-w-0 flex-1 flex-col">
-      <div className="flex items-center gap-3 border-b border-border/60 px-4 py-3">
+      <div className="m-chat-head flex items-center gap-3 border-b border-border/60 px-4 py-3">
         <Avatar name={session.name} face={session.face} />
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 items-center gap-2">
             <button
               type="button"
               className={cn(
-                "truncate text-sm font-semibold hover:text-primary",
+                "min-w-0 truncate text-sm font-semibold hover:text-primary",
                 session.special && "text-pink-400",
               )}
               onClick={() => {
@@ -1962,12 +2026,20 @@ function ChatPane({
             >
               {session.name || "用户"}
             </button>
-            {session.special ? (
-              <SpecialFollowTag />
+            {session.systemType ? null : session.special ? (
+              <span className="shrink-0">
+                <SpecialFollowTag />
+              </span>
             ) : (
-              session.followed && <Badge>已关注</Badge>
+              session.followed && (
+                <Badge className="shrink-0">已关注</Badge>
+              )
             )}
-            {session.live && <Badge variant="ai">直播中</Badge>}
+            {session.live && (
+              <Badge variant="ai" className="shrink-0">
+                直播中
+              </Badge>
+            )}
           </div>
           <p className="text-[11px] text-muted-foreground">
             {session.sessionType === 2
@@ -2022,7 +2094,10 @@ function ChatPane({
       </div>
       <div
         ref={scroller}
-        className="scrollbar-overlay min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-4"
+        className={cn(
+          "scrollbar-overlay min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-4",
+          session.systemType !== 0 && "m-notify-thread",
+        )}
         onScroll={(event) => {
           const node = event.currentTarget;
           stickToBottom.current =
@@ -2047,15 +2122,34 @@ function ChatPane({
             const text = hint ?? item.text;
             return (
               <Fragment key={item.seqno || item.msgKey}>
-                {needsChatStamp(list[index - 1], item) && (
-                  <p className="py-2 text-center text-xs text-muted-foreground">
-                    {formatChatStamp(item.time)}
-                  </p>
-                )}
+                {session.systemType !== 0
+                  ? isMediaNotify(item)
+                    ? needsNotifyDay(list[index - 1], item) && (
+                        <p className="m-notify-day px-1 pt-2 text-[13px] font-medium text-muted-foreground">
+                          {formatNotifyDay(item.time)}
+                        </p>
+                      )
+                    : (
+                        <p className="m-notify-stamp py-1 text-center text-[12px] text-muted-foreground">
+                          {formatNotifyStamp(item.time, list[index - 1])}
+                        </p>
+                      )
+                  : needsChatStamp(list[index - 1], item) && (
+                      <p className="py-2 text-center text-xs text-muted-foreground">
+                        {formatChatStamp(item.time)}
+                      </p>
+                    )}
                 {isSystemHint(item) ? (
                   <p className="px-10 py-1 text-center text-xs leading-5 text-muted-foreground">
                     {text || "系统提示"}
                   </p>
+                ) : session.systemType !== 0 ? (
+                  <NotifyCard
+                    message={{ ...item, text }}
+                    media={isMediaNotify(item)}
+                    onOpen={(url) => void openTarget(url, navigate)}
+                    onPreview={setPreview}
+                  />
                 ) : (
                   <Bubble
                     message={{ ...item, text }}
@@ -2149,6 +2243,183 @@ function ChatPane({
         onClose={() => setPreview("")}
       />
     </div>
+  );
+}
+
+const notifyMediaCache = new Map<string, Partial<ChatMessage>>();
+
+async function enrichNotifyMessages(
+  messages: ChatMessage[],
+): Promise<ChatMessage[]> {
+  return Promise.all(
+    messages.map(async (message) => {
+      const jump = message.jumpUrl || "";
+      if (!jump) return message;
+      const cached = notifyMediaCache.get(jump);
+      if (cached) return { ...message, ...cached };
+      try {
+        const bvid = jump.match(/BV[0-9A-Za-z]+/i)?.[0];
+        if (bvid) {
+          const detail = await window.biliDesk.bili.getVideo(bvid);
+          const patch: Partial<ChatMessage> = {
+            cover: message.cover || detail.cover,
+            views: message.views || detail.stat.view,
+            comments: message.comments || detail.stat.reply,
+            authorName: message.authorName || detail.owner.name,
+            authorFace: message.authorFace || detail.owner.face,
+            duration: message.duration || detail.duration,
+          };
+          notifyMediaCache.set(jump, patch);
+          return { ...message, ...patch };
+        }
+        const roomId = jump.match(/live\.bilibili\.com\/(\d+)/i)?.[1];
+        if (roomId) {
+          const room = await window.biliDesk.bili.getLiveRoom(Number(roomId));
+          const patch: Partial<ChatMessage> = {
+            cover: message.cover || room.cover,
+            authorName: message.authorName || room.uname,
+            authorFace: message.authorFace || room.face,
+            statusText:
+              message.statusText ||
+              (room.liveStatus === 1 ? "直播中" : "直播已结束"),
+          };
+          notifyMediaCache.set(jump, patch);
+          return { ...message, ...patch };
+        }
+      } catch {
+        // 封面补全失败时仍展示通知正文
+      }
+      return message;
+    }),
+  );
+}
+
+function NotifyCard({
+  message,
+  media,
+  onOpen,
+  onPreview,
+}: {
+  message: ChatMessage;
+  media?: boolean;
+  onOpen: (url: string) => void;
+  onPreview: (url: string) => void;
+}) {
+  const showMedia = Boolean(media && message.cover);
+  const fields = (message.fields ?? []).filter(
+    (field) =>
+      field.value !== message.title &&
+      field.label !== "视频主题" &&
+      field.label !== "预约主题" &&
+      !(media && (field.label === "UP主" || field.label === "开播时间")),
+  );
+  return (
+    <article
+      className="m-notify-card overflow-hidden rounded-2xl bg-card shadow-sm ring-1 ring-border/50"
+      onClick={() => {
+        if (media && message.jumpUrl) onOpen(message.jumpUrl);
+      }}
+    >
+      {(message.authorName || message.authorFace || (media && message.time)) && (
+        <div className="flex items-center gap-2 px-3.5 pt-3">
+          {message.authorFace ? (
+            <BiliImage
+              src={message.authorFace}
+              alt=""
+              className="h-7 w-7 rounded-full object-cover"
+            />
+          ) : null}
+          <span className="min-w-0 truncate text-xs text-muted-foreground">
+            {message.authorName}
+          </span>
+          <span className="ml-auto shrink-0 text-[11px] text-muted-foreground">
+            {message.pubDate || formatNotifyClock(message.time)}
+          </span>
+        </div>
+      )}
+      <div className={cn("flex gap-3 px-3.5 py-3", showMedia && "items-start")}>
+        <div className="min-w-0 flex-1">
+          {message.title ? (
+            <h3 className="text-[15px] font-semibold leading-snug">
+              {message.title}
+            </h3>
+          ) : null}
+          {message.text ? (
+            <p className="mt-1.5 whitespace-pre-wrap text-sm leading-6 text-foreground/90">
+              {message.text}
+            </p>
+          ) : null}
+          {fields.length > 0 && (
+            <dl className="mt-2 space-y-1.5">
+              {fields.map((field) => (
+                <div key={`${field.label}-${field.value}`} className="flex gap-3 text-sm">
+                  <dt className="w-[4.5rem] shrink-0 text-muted-foreground">
+                    {field.label}
+                  </dt>
+                  <dd className="min-w-0 flex-1 leading-6">{field.value}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+          {(message.statusText || message.views > 0 || (message.comments ?? 0) > 0) && (
+            <div className="mt-2 flex flex-wrap items-center gap-3 text-[11px] text-muted-foreground">
+              {message.statusText ? <span>{message.statusText}</span> : null}
+              {message.views > 0 && (
+                <span className="inline-flex items-center gap-1">
+                  <Eye className="h-3 w-3" />
+                  {formatCount(message.views)}
+                </span>
+              )}
+              {(message.comments ?? 0) > 0 && (
+                <span className="inline-flex items-center gap-1">
+                  <MessageSquare className="h-3 w-3" />
+                  {formatCount(message.comments ?? 0)}
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+        {showMedia ? (
+          <button
+            type="button"
+            className="relative h-[72px] w-[120px] shrink-0 overflow-hidden rounded-lg"
+            onClick={() =>
+              message.jumpUrl ? onOpen(message.jumpUrl) : onPreview(message.cover)
+            }
+          >
+            <BiliImage
+              src={message.cover}
+              alt=""
+              className="h-full w-full object-cover"
+            />
+            {message.duration ? (
+              <span className="absolute bottom-1 right-1 rounded bg-black/70 px-1 text-[10px] text-white">
+                {formatDuration(message.duration)}
+              </span>
+            ) : null}
+          </button>
+        ) : null}
+      </div>
+      {message.jumpUrl && !media ? (
+        <button
+          type="button"
+          className="flex w-full items-center justify-between border-t border-border/60 px-3.5 py-2.5 text-sm text-foreground"
+          onClick={() => onOpen(message.jumpUrl)}
+        >
+          <span>{message.jumpLabel || "查看详情"}</span>
+          <span className="text-muted-foreground">›</span>
+        </button>
+      ) : message.jumpUrl && media ? (
+        <button
+          type="button"
+          className="flex w-full items-center justify-between border-t border-border/40 px-3.5 py-2 text-xs text-muted-foreground"
+          onClick={() => onOpen(message.jumpUrl)}
+        >
+          <span>{message.jumpLabel || "查看详情"}</span>
+          <span>›</span>
+        </button>
+      ) : null}
+    </article>
   );
 }
 
@@ -2809,36 +3080,33 @@ function NoticeList({
         {shown.map((item) => (
           <article
             key={item.id || item.cursor || item.title}
-            className="rounded-2xl border border-border/70 bg-card/40 p-4"
+            className="m-notify-card overflow-hidden rounded-2xl bg-card shadow-sm ring-1 ring-border/50"
           >
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h4 className="text-sm font-semibold">{item.title}</h4>
+            <p className="px-4 pt-3 text-center text-[11px] text-muted-foreground">
+              {item.timeText || formatMessageTime(item.time)}
+            </p>
+            <div className="px-4 py-3">
+              <h4 className="text-[15px] font-semibold">{item.title}</h4>
+              {item.sourceName ? (
                 <p className="mt-1 text-[11px] text-muted-foreground">
-                  {[
-                    item.sourceName,
-                    item.timeText || formatMessageTime(item.time),
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
+                  {item.sourceName}
                 </p>
-              </div>
-              <ShieldAlert className="h-4 w-4 shrink-0 text-primary" />
+              ) : null}
+              {item.content && (
+                <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-foreground/90">
+                  {item.content}
+                </p>
+              )}
             </div>
-            {item.content && (
-              <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-foreground/90">
-                {item.content}
-              </p>
-            )}
             {item.uri && (
-              <Button
-                className="mt-3"
-                variant="outline"
-                size="sm"
+              <button
+                type="button"
+                className="flex w-full items-center justify-between border-t border-border/60 px-4 py-2.5 text-sm"
                 onClick={() => void openTarget(item.uri, navigate)}
               >
-                打开
-              </Button>
+                <span>查看详情</span>
+                <span className="text-muted-foreground">›</span>
+              </button>
             )}
           </article>
         ))}

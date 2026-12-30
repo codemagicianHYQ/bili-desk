@@ -76,8 +76,12 @@ export function PopularVideoCard({ video, showRank }: PopularVideoCardProps) {
           <span className="truncate">{video.owner.name}</span>
           {video.pubdate > 0 ? (
             <>
-              <span className="shrink-0 text-muted-foreground/50">·</span>
-              <span className="shrink-0">{formatPubdate(video.pubdate)}</span>
+              <span className="m-card-date shrink-0 text-muted-foreground/50">
+                ·
+              </span>
+              <span className="m-card-date shrink-0">
+                {formatPubdate(video.pubdate)}
+              </span>
             </>
           ) : null}
         </div>

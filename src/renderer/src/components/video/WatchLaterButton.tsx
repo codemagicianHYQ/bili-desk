@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import type { VideoItem } from "@shared/types";
 import { Button } from "@/components/ui/button";
 import { APP_OVERLAY_ZCLASS } from "@/components/ui/overlay-portal";
+import { IS_MOBILE, mobileToast } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 import { formatWatchLaterError } from "@/lib/watch-later-error";
 import { useAppStore } from "@/stores/app-store";
@@ -41,6 +42,10 @@ export function WatchLaterButton({
   }, [user?.isLogin, ensureLoaded]);
 
   const showTip = (message: string, isError = false) => {
+    if (IS_MOBILE) {
+      mobileToast(message);
+      return;
+    }
     setTipIsError(isError);
     setTip(message);
     window.setTimeout(

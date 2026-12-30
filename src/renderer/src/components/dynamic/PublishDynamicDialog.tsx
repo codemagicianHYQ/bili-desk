@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { CommentImagePicker } from "@/components/comment/CommentImagePicker";
 import { imageFilesToPayload } from "@/components/comment/comment-images";
+import { AppDateField } from "@/components/ui/app-date-field";
 import { Button } from "@/components/ui/button";
 import {
   OverlayPortal,
@@ -411,10 +412,11 @@ export function PublishDynamicDialog({
               <label className="inline-flex items-center gap-1.5 rounded-full border border-border px-2.5 py-1 text-xs text-muted-foreground">
                 <CalendarClock className="h-3.5 w-3.5" />
                 定时
-                <input
-                  type="datetime-local"
+                <AppDateField
+                  kind="datetime-local"
                   value={timer}
-                  onChange={(event) => setTimer(event.target.value)}
+                  aria-label="定时发布时间"
+                  onChange={setTimer}
                   className="bg-transparent text-xs text-foreground outline-none"
                 />
               </label>
@@ -571,10 +573,11 @@ export function PublishDynamicDialog({
                       placeholder="直播预约标题"
                       className="h-9 w-full rounded-xl border border-border bg-background/70 px-3 text-sm outline-none focus:border-primary/60"
                     />
-                    <input
-                      type="datetime-local"
+                    <AppDateField
+                      kind="datetime-local"
                       value={reserveTime}
-                      onChange={(event) => setReserveTime(event.target.value)}
+                      aria-label="直播预约时间"
+                      onChange={setReserveTime}
                       className="h-9 rounded-xl border border-border bg-background/70 px-3 text-sm outline-none focus:border-primary/60"
                     />
                   </>

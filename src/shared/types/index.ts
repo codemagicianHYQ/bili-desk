@@ -21,6 +21,8 @@ export interface VideoItem {
   trackId?: string;
   /** 封面角标，例如「充电专属」 */
   chargeBadge?: string;
+  /** 仅自己可见，来自创作中心 is_only_self / state -50 */
+  selfOnly?: boolean;
 }
 
 /** 充电视频的观看资格和播放器提示，文案来自播放器接口 */
@@ -1006,6 +1008,12 @@ export interface UpProfile {
   favourites?: number;
   /** 空间头图（官网主页背景） */
   topPhoto?: string;
+  /** 「我的」页头图：优先当前装扮 head_myself_squared_bg */
+  meBanner?: string;
+  /** 大会员文案，如「年度大会员」 */
+  vipLabel?: string;
+  /** 头像挂件 */
+  pendant?: string;
   /** IP 属地，如「广东」 */
   ipLocation?: string;
   /** 专栏数 */
@@ -1018,6 +1026,8 @@ export interface UpProfile {
   pugvCount?: number;
   /** 该 UP 是否开通充电 */
   upowerEnabled?: boolean;
+  /** 充电人数，来自 elec.show_info.total */
+  chargeCount?: number;
   /** 账号封禁：acc/info.silence === 1 */
   silenced?: boolean;
   /** 正在直播 */
@@ -1808,6 +1818,15 @@ export interface ChatMessage {
   mine: boolean;
   views: number;
   pubDate: string;
+  /** 通知卡片字段，如受理状态 / 举报对象 */
+  fields?: Array<{ label: string; value: string }>;
+  jumpLabel?: string;
+  authorName?: string;
+  authorFace?: string;
+  statusText?: string;
+  comments?: number;
+  /** 预约视频封面时长，秒 */
+  duration?: number;
 }
 
 export interface ChatPage {
