@@ -78,7 +78,7 @@ export function UpSpaceHeader({
           )}
 
           <div className="flex min-w-0 flex-1 flex-col gap-3 pb-1 sm:flex-row sm:items-end sm:justify-between">
-            <div className="flex flex-wrap items-end gap-6 text-sm">
+            <div className="m-stats flex flex-wrap items-end gap-6 text-sm">
               <button
                 type="button"
                 className="text-left transition-colors hover:text-primary"

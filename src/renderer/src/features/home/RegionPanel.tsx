@@ -61,8 +61,8 @@ function RegionContent() {
   const [, name, Icon] = REGIONS.find(([id]) => id === region) ?? [0, "", Ghost];
 
   return (
-    <div className="flex h-full">
-      <nav aria-label="视频分区" className="scrollbar-overlay w-40 shrink-0 space-y-0.5 overflow-y-auto border-r border-border p-3">
+    <div className="m-stack flex h-full">
+      <nav aria-label="视频分区" className="m-hstrip scrollbar-overlay w-40 shrink-0 space-y-0.5 overflow-y-auto border-r border-border p-3">
         {REGIONS.map(([id, label, I]) => (
           <button
             key={id}
@@ -84,7 +84,7 @@ function RegionContent() {
         ))}
       </nav>
       <div ref={scrollRef} className="scrollbar-overlay min-w-0 flex-1 overflow-y-auto p-6">
-        <div className="mb-5 flex items-center gap-3">
+        <div className="m-hide mb-5 flex items-center gap-3">
           <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-primary/60 text-primary-foreground shadow-md shadow-primary/20">
             <Icon className="h-5 w-5" />
           </span>

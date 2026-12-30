@@ -1,3 +1,5 @@
+import { IS_MOBILE } from "@/lib/platform";
+import { GesturesPanel } from "@/mobile/GesturesPanel";
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -30,7 +32,7 @@ const GITHUB_REPO = {
   name: "bili-desk",
   fullName: "codemagicianHYQ/bili-desk",
   url: "https://github.com/codemagicianHYQ/bili-desk",
-  description: "B 站 Windows 第三方桌面客户端，开源可共建。",
+  description: IS_MOBILE ? "B 站第三方客户端，开源可共建。" : "B 站 Windows 第三方桌面客户端，开源可共建。",
 };
 
 const GITHUB_AUTHOR = {
@@ -55,7 +57,7 @@ const NAV_ITEMS: Array<{
 }> = [
   { id: "account", label: "账号", icon: UserRound },
   { id: "appearance", label: "外观", icon: Palette },
-  { id: "shortcuts", label: "快捷键", icon: Keyboard },
+  { id: "shortcuts", label: IS_MOBILE ? "手势" : "快捷键", icon: Keyboard },
   { id: "privacy", label: "观看隐私", icon: EyeOff },
   { id: "blacklist", label: "黑名单", icon: Ban },
   { id: "ai", label: "AI 配置", icon: Sparkles },
@@ -72,7 +74,7 @@ function SettingRow({
   children: ReactNode;
 }) {
   return (
-    <div className="flex items-start justify-between gap-6 border-b border-border/70 py-5 last:border-b-0">
+    <div className="m-setting-row flex items-start justify-between gap-6 border-b border-border/70 py-5 last:border-b-0">
       <div className="min-w-0 max-w-[28rem] space-y-1">
         <p className="text-sm font-medium text-foreground">{title}</p>
         {description && (
@@ -110,12 +112,12 @@ export function SettingsPage() {
   const activeNav = NAV_ITEMS.find((item) => item.id === section);
 
   return (
-    <div className="flex h-full min-h-0">
-      <aside className="flex w-56 shrink-0 flex-col border-r border-border bg-card/40 px-3 py-4">
-        <p className="mb-3 px-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+    <div className="m-stack flex h-full min-h-0">
+      <aside className="m-hstrip flex w-56 shrink-0 flex-col border-r border-border bg-card/40 px-3 py-4">
+        <p className="m-hide mb-3 px-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
           设置
         </p>
-        <SlidingTrack activeId={section} className="flex flex-col gap-0.5">
+        <SlidingTrack activeId={section} className="m-row flex flex-col gap-0.5">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = section === item.id;
@@ -142,7 +144,7 @@ export function SettingsPage() {
 
       <div className="scrollbar-overlay min-w-0 flex-1 overflow-y-auto">
         <div className="mx-auto max-w-3xl px-8 py-8">
-          <h2 className="mb-6 text-2xl font-semibold tracking-tight">
+          <h2 className="m-hide mb-6 text-2xl font-semibold tracking-tight">
             {activeNav?.label}
           </h2>
 
@@ -335,7 +337,7 @@ export function SettingsPage() {
             </section>
           )}
 
-          {section === "shortcuts" && <ShortcutsPanel />}
+          {section === "shortcuts" && (IS_MOBILE ? <GesturesPanel /> : <ShortcutsPanel />)}
 
           {section === "privacy" && (
             <section className="rounded-xl border border-border bg-card/60 px-5">
@@ -379,16 +381,16 @@ export function SettingsPage() {
               <section className="rounded-xl border border-border bg-card/60 px-5 text-sm">
                 <SettingRow
                   title="版本"
-                  description="B 站 Windows 第三方客户端原型"
+                  description={IS_MOBILE ? "B 站第三方安卓客户端" : "B 站 Windows 第三方客户端原型"}
                 >
-                  <span className="text-sm text-muted-foreground">0.3.6</span>
+                  <span className="text-sm text-muted-foreground">{IS_MOBILE ? "0.3.19" : "0.3.6"}</span>
                 </SettingRow>
                 <div className="py-4 text-muted-foreground">
                   <p className="mb-2 text-sm font-medium text-foreground">
                     核心能力
                   </p>
                   <p className="text-xs leading-relaxed">
-                    收藏夹二级分类 · 关注 UP AI/规则分组 · 简洁桌面 UI
+                    {IS_MOBILE ? "收藏夹二级分类 · 关注 UP AI/规则分组 · 简洁移动端 UI" : "收藏夹二级分类 · 关注 UP AI/规则分组 · 简洁桌面 UI"}
                   </p>
                 </div>
               </section>

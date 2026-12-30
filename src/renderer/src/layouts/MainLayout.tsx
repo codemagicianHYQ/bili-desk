@@ -1,3 +1,5 @@
+import { IS_MOBILE } from "@/lib/platform";
+import { MobileNav } from "@/mobile/MobileNav";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { Sidebar } from "@/components/layout/Sidebar";
@@ -134,7 +136,13 @@ export function MainLayout() {
             ? { title: "视频", subtitle: "正在播放" }
             : path.startsWith("/live/")
               ? { title: "直播", subtitle: "应用内观看" }
-              : (titles[path] ?? { title: "BiliLoft" });
+              : IS_MOBILE && path.startsWith("/season/")
+                ? { title: path.includes("/cheese/") ? "课程" : "番剧" }
+                : IS_MOBILE && path.startsWith("/channel/")
+                  ? { title: "频道" }
+                  : IS_MOBILE && path.startsWith("/audio/")
+                    ? { title: "音频" }
+                    : (titles[path] ?? { title: "BiliLoft" });
 
   if (path === "/login") {
     return <Outlet />;
@@ -176,8 +184,8 @@ export function MainLayout() {
     cn("bili-page-layer", active ? "is-active" : "is-inactive");
 
   return (
-    <div data-app-shell className="flex h-full overflow-hidden">
-      <Sidebar />
+    <div data-app-shell data-path={IS_MOBILE ? path.split("/")[1] || "home" : undefined} className="flex h-full overflow-hidden">
+      {!IS_MOBILE && <Sidebar />}
       <div
         data-app-column
         className="flex min-w-0 flex-1 flex-col overflow-hidden"
@@ -275,6 +283,7 @@ export function MainLayout() {
           )}
         </main>
       </div>
+      {IS_MOBILE && <MobileNav />}
     </div>
   );
 }

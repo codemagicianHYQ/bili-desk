@@ -1,3 +1,4 @@
+import { isPhoneWidth } from "@/lib/platform";
 import { formatDisplayedError } from "@/lib/ipc-error";
 import {
   useCallback,
@@ -524,7 +525,7 @@ export function HistoryPage() {
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [clearOpen, setClearOpen] = useState(false);
   const [clearing, setClearing] = useState(false);
-  const [filtersOpen, setFiltersOpen] = useState(true);
+  const [filtersOpen, setFiltersOpen] = useState(() => !isPhoneWidth());
   const [searchInput, setSearchInput] = useState("");
   const [keyword, setKeyword] = useState("");
   const [duration, setDuration] = useState<HistoryDurationFilter>(0);
@@ -960,7 +961,7 @@ export function HistoryPage() {
         </div>
 
         {filtersOpen ? (
-          <div className="mt-3 space-y-2 text-xs">
+          <div className="m-filter-rows mt-3 space-y-2 text-xs">
             <div className="flex flex-wrap items-center gap-1.5">
               {DURATION_OPTIONS.map((option) => (
                 <FilterChip

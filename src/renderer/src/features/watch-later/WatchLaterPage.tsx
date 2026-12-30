@@ -1,3 +1,4 @@
+import { MobilePaneToggle } from "@/mobile/MobilePaneToggle";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import type { LocalCategorySelection, ToViewItem } from "@shared/types";
@@ -592,9 +593,10 @@ export function WatchLaterPage() {
         )}
       </div>
 
-      <div className="flex min-h-0 flex-1">
+      <div className="m-stack m-split flex min-h-0 flex-1">
+        {showCategories && tabVideos.length > 0 && <MobilePaneToggle label="分类" />}
         {showCategories && tabVideos.length > 0 && (
-          <aside className="flex w-56 shrink-0 flex-col border-r border-border">
+          <aside className="m-pane flex w-56 shrink-0 flex-col border-r border-border">
             <div className="flex items-center justify-between px-3 pb-1 pt-3 text-xs text-muted-foreground">
               <span>{isLocalTab ? "本地 · 分类" : "官方 · 分类"}</span>
               {classifying && (

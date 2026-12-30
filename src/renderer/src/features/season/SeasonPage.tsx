@@ -1,3 +1,5 @@
+import { IS_MOBILE } from "@/lib/platform";
+import { MobileDanmakuBar } from "@/mobile/MobileDanmakuBar";
 import { useEffect, useRef, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import type { SeasonDetail, SeasonEpisode, VideoPlayInfo } from "@shared/types";
@@ -109,7 +111,7 @@ export function SeasonPage() {
     <div className="flex h-full flex-col">
       <PageBackHeader fallback="/" label="返回" />
       <div ref={scrollRef} className="scrollbar-overlay min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-5xl space-y-4 px-6 py-5">
+        <div className="m-season mx-auto max-w-5xl space-y-4 px-6 py-5">
           {loading && (
             <p className="flex items-center text-sm text-muted-foreground">
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -138,7 +140,7 @@ export function SeasonPage() {
                     <SeasonInfo title={detail.title} info={detail.extras} />
                   )}
                   {detail.evaluate && (
-                    <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+                    <p className="m-desc mt-2 text-sm leading-relaxed text-muted-foreground" onClick={IS_MOBILE ? (e) => e.currentTarget.classList.toggle("m-desc-open") : undefined}>
                       {detail.evaluate}
                     </p>
                   )}
@@ -158,7 +160,7 @@ export function SeasonPage() {
                       : "追番"}
                 </button>
               </div>
-              <div ref={playerRef} className="aspect-video w-full scroll-mt-4 overflow-hidden rounded-xl bg-black">
+              <div ref={playerRef} className="m-season-player aspect-video w-full scroll-mt-4 overflow-hidden rounded-xl bg-black">
                 {playInfo && episode ? (
                   <VideoPlayer
                     className="h-full w-full"
@@ -175,6 +177,7 @@ export function SeasonPage() {
                   </div>
                 )}
               </div>
+              {IS_MOBILE && playInfo && episode && <MobileDanmakuBar bvid={episode.bvid} cid={episode.cid} />}
               {detail.extras && (
                 <SeasonSeries current={detail.seasonId} series={detail.extras.series} />
               )}
@@ -183,7 +186,7 @@ export function SeasonPage() {
                   "grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4",
                   detail.mediaId &&
                     detail.episodes.length > 12 &&
-                    "max-h-[420px] overflow-y-auto pr-1",
+                    "m-episodes max-h-[420px] overflow-y-auto pr-1",
                 )}
               >
                 {detail.episodes.map((item) => (

@@ -60,7 +60,7 @@ export function UpOwnerCard({ mid, name, face, trailing }: UpOwnerCardProps) {
 
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-secondary/20 p-4">
+      <div className="m-owner flex flex-wrap items-center gap-3 rounded-xl border border-border bg-secondary/20 p-4">
         <Link
           to={`/up/${mid}`}
           className="flex min-w-0 flex-1 items-center gap-3 transition-opacity hover:opacity-80"

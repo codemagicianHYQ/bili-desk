@@ -1,3 +1,5 @@
+import { IS_MOBILE } from "@/lib/platform";
+import { MobileDanmakuBar } from "@/mobile/MobileDanmakuBar";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import type {
@@ -500,6 +502,7 @@ export function VideoPage({ bvid, active = true }: VideoPageProps) {
                 )}
               </div>
 
+              {IS_MOBILE && selectedCid ? <MobileDanmakuBar bvid={bvid} cid={selectedCid} /> : null}
               <div
                 data-watch-actions
                 className="relative z-20 shrink-0 space-y-2 border-t border-border px-4 py-2"
@@ -653,7 +656,7 @@ export function VideoPage({ bvid, active = true }: VideoPageProps) {
               onSelectPart={setSelectedCid}
             />
 
-            <p className="text-sm leading-relaxed text-muted-foreground">
+            <p className="m-desc text-sm leading-relaxed text-muted-foreground" onClick={IS_MOBILE ? (e) => e.currentTarget.classList.toggle("m-desc-open") : undefined}>
               {video.desc ? <BiliEmoteText text={video.desc} /> : "暂无简介"}
             </p>
             <VideoTagList tags={video.tags} />

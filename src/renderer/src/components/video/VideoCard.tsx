@@ -56,7 +56,7 @@ export function VideoCard({
             className="absolute inset-0 h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
           />
           {interactive && (
-            <div className="absolute inset-0 z-[1] flex items-center justify-center bg-black/0 opacity-0 transition-opacity group-hover:bg-black/20 group-hover:opacity-100">
+            <div className="m-hover-only absolute inset-0 z-[1] flex items-center justify-center bg-black/0 opacity-0 transition-opacity group-hover:bg-black/20 group-hover:opacity-100">
               <Play className="h-10 w-10 fill-white text-white" />
             </div>
           )}
@@ -87,11 +87,11 @@ export function VideoCard({
           />
         )}
       </div>
-      <div className="flex flex-1 flex-col gap-2 p-3">
+      <div className="m-card-body flex flex-1 flex-col gap-2 p-3">
         <h3 className="line-clamp-2 min-h-[2.5rem] text-sm font-medium leading-snug">
           {video.title}
         </h3>
-        <div className="mt-auto flex items-center justify-between gap-2 text-xs text-muted-foreground">
+        <div className="m-card-meta mt-auto flex items-center justify-between gap-2 text-xs text-muted-foreground">
           {meta === "stats" ? (
             <span>{formatPubdate(video.pubdate) || "—"}</span>
           ) : (

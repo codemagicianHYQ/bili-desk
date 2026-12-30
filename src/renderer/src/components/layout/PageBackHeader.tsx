@@ -1,3 +1,4 @@
+import { IS_MOBILE, canGoBack } from "@/lib/platform";
 import type { ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
@@ -18,6 +19,8 @@ export function PageBackHeader({
   trailing,
 }: PageBackHeaderProps) {
   const navigate = useNavigate();
+  // 安卓端顶栏已有返回键
+  if (IS_MOBILE && !trailing) return null;
 
   return (
     <div
@@ -27,12 +30,12 @@ export function PageBackHeader({
         className,
       )}
     >
-      <Button
+      {IS_MOBILE ? <span /> : <Button
         variant="ghost"
         size="sm"
         className="gap-2 rounded-full border border-transparent bg-secondary/40 px-4 shadow-sm transition-colors hover:border-border hover:bg-secondary/70"
         onClick={() => {
-          if (window.history.length > 1) {
+          if (canGoBack()) {
             navigate(-1);
           } else {
             navigate(fallback);
@@ -41,7 +44,7 @@ export function PageBackHeader({
       >
         <ArrowLeft className="h-4 w-4" />
         {label}
-      </Button>
+      </Button>}
       {trailing}
     </div>
   );

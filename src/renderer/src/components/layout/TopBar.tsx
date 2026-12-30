@@ -1,3 +1,5 @@
+import { IS_MOBILE, canGoBack, mobile, mobileToast } from "@/lib/platform";
+import { Share2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ArrowLeft, Eye, EyeOff, RefreshCw, UserCircle2 } from "lucide-react";
 import { REFRESH_DONE_EVENT } from "@/lib/page-refresh";
@@ -60,7 +62,18 @@ export function TopBar({ title, subtitle }: TopBarProps) {
   const isUpSpace = location.pathname.startsWith("/up/");
   const isVideo = location.pathname.startsWith("/video/");
   const isLive = location.pathname.startsWith("/live/");
-  const showBack = isVideo || isLive;
+  const showBack = IS_MOBILE
+    ? !["/", "/dynamics", "/messages", "/me"].includes(location.pathname)
+    : isVideo || isLive;
+  const shareUrl = !IS_MOBILE
+    ? ""
+    : isLive
+        ? `https://live.bilibili.com/${location.pathname.slice(6)}`
+        : isUpSpace
+          ? `https://space.bilibili.com/${location.pathname.slice(4)}`
+          : location.pathname.startsWith("/dynamic/")
+            ? `https://t.bilibili.com/${location.pathname.slice(9)}`
+            : "";
   const showRefresh =
     isHome ||
     isFollowing ||
@@ -148,7 +161,7 @@ export function TopBar({ title, subtitle }: TopBarProps) {
   };
 
   const handleBack = () => {
-    if (window.history.length > 1) {
+    if (canGoBack()) {
       navigate(-1);
       return;
     }
@@ -198,9 +211,10 @@ export function TopBar({ title, subtitle }: TopBarProps) {
             size="sm"
             className="shrink-0 gap-1.5"
             onClick={handleBack}
+            aria-label={IS_MOBILE ? "返回" : undefined}
           >
             <ArrowLeft className="h-4 w-4" />
-            返回
+            {!IS_MOBILE && "返回"}
           </Button>
         )}
         {isHome && (
@@ -231,7 +245,7 @@ export function TopBar({ title, subtitle }: TopBarProps) {
           {!isHome && (
             <div className="min-w-0">
               <h2 className="text-base font-semibold">{title}</h2>
-              {subtitle && (
+              {subtitle && !IS_MOBILE && (
                 <p className="text-xs text-muted-foreground">{subtitle}</p>
               )}
             </div>
@@ -243,6 +257,7 @@ export function TopBar({ title, subtitle }: TopBarProps) {
               className="shrink-0"
               disabled={refreshing}
               onClick={handleRefresh}
+              data-refresh-button
               aria-label={refreshLabel}
               title={refreshLabel}
             >
@@ -255,6 +270,11 @@ export function TopBar({ title, subtitle }: TopBarProps) {
       </div>
 
       <div className="flex items-center gap-2">
+        {shareUrl && (
+          <Button variant="ghost" size="icon" aria-label="分享" onClick={() => void mobile().share({ text: shareUrl })}>
+            <Share2 className="h-4 w-4" />
+          </Button>
+        )}
         <Button
           type="button"
           variant="ghost"
@@ -265,7 +285,10 @@ export function TopBar({ title, subtitle }: TopBarProps) {
               ? "text-primary hover:text-primary"
               : "text-muted-foreground",
           )}
-          onClick={() => setIncognitoMode(!incognitoMode)}
+          onClick={() => {
+            setIncognitoMode(!incognitoMode);
+            mobileToast(incognitoMode ? "无痕模式已关闭" : "无痕模式已开启，观看不写入历史");
+          }}
           aria-label={incognitoMode ? "关闭无痕模式" : "开启无痕模式"}
           title={
             incognitoMode
@@ -285,9 +308,9 @@ export function TopBar({ title, subtitle }: TopBarProps) {
 
         {showGridPicker && <HomeGridLayoutPicker />}
         {isFavorites && <HomeGridLayoutPicker target="favorites" />}
-        <ThemeCustomizer />
+        {(!IS_MOBILE || isHome || location.pathname === "/me") && <ThemeCustomizer />}
 
-        {user?.isLogin ? (
+        {IS_MOBILE && user?.isLogin ? null : user?.isLogin ? (
           <Link to="/me">
             <Button variant="ghost" size="sm" className="gap-2">
               {user.face ? (
@@ -306,7 +329,7 @@ export function TopBar({ title, subtitle }: TopBarProps) {
           <Link to="/login">
             <Button variant="ghost" size="sm" className="gap-2">
               <UserCircle2 className="h-5 w-5" />
-              <span>未登录</span>
+              <span className="m-hide">未登录</span>
             </Button>
           </Link>
         )}

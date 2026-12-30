@@ -17,6 +17,7 @@
     "mobile:dev": "vite --config vite.mobile.config.ts --open /mobile.html",
     "mobile:build": "vite build --config vite.mobile.config.ts && node ./scripts/mobile-index.mjs",
     "mobile:sync": "vite build --config vite.mobile.config.ts && node ./scripts/mobile-index.mjs && cap sync android",
+    "mobile:apk": "node ./scripts/mobile-apk.mjs",
     "mobile:open": "cap open android"
   },
   "dependencies": {

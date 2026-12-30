@@ -1,3 +1,4 @@
+import { IS_MOBILE } from "@/lib/platform";
 import { useId, useState } from "react";
 import { BarChart3, Coins, MapPin, MessageCircle, MessageSquareText, Play, Share2, ShieldCheck, Star, ThumbsUp, Users, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -42,7 +43,13 @@ function TrendChart({ points }: { points: Array<{ date: number; value: number }>
           const i = Math.round(((e.clientX - r.left) / r.width) * (points.length - 1));
           setHover(Math.max(0, Math.min(points.length - 1, i)));
         }}
-        onMouseLeave={() => setHover(null)}
+        onMouseLeave={() => !IS_MOBILE && setHover(null)}
+        onPointerDown={(e) => {
+          if (!IS_MOBILE) return;
+          const r = e.currentTarget.getBoundingClientRect();
+          const i = Math.round(((e.clientX - r.left) / r.width) * (points.length - 1));
+          setHover(Math.max(0, Math.min(points.length - 1, i)));
+        }}
       >
         <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="h-full w-full overflow-visible">
           <defs>

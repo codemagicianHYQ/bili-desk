@@ -1,3 +1,4 @@
+import { isPhoneWidth } from "@/lib/platform";
 import { formatDisplayedError } from "@/lib/ipc-error";
 import {
   Fragment,
@@ -435,9 +436,9 @@ export function MessagesPage() {
   const current = TABS.find((item) => item.id === tab) ?? TABS[0];
 
   return (
-    <div className="flex h-full min-h-0 overflow-hidden">
-      <aside className="flex w-[212px] shrink-0 flex-col border-r border-border/70 bg-card/20">
-        <div className="px-4 pb-3 pt-5">
+    <div className="m-stack m-messages flex h-full min-h-0 overflow-hidden">
+      <aside className="m-hstrip flex w-[212px] shrink-0 flex-col border-r border-border/70 bg-card/20">
+        <div className="m-hide px-4 pb-3 pt-5">
           <h2 className="text-base font-semibold tracking-tight">消息</h2>
           <p className="mt-1 text-xs text-muted-foreground">
             与官网消息中心同步
@@ -445,7 +446,7 @@ export function MessagesPage() {
         </div>
         <SlidingTrack
           activeId={tab}
-          className="flex flex-col gap-1 px-2"
+          className="m-row flex flex-col gap-1 px-2"
         >
           {TABS.map((item) => {
             const Icon = item.icon;
@@ -476,8 +477,8 @@ export function MessagesPage() {
           })}
         </SlidingTrack>
       </aside>
-      <section className="flex min-w-0 flex-1 flex-col">
-        <header className="flex shrink-0 items-center justify-between gap-4 border-b border-border/60 px-5 py-3.5">
+      <section className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <header className="m-msg-head flex shrink-0 items-center justify-between gap-4 border-b border-border/60 px-5 py-3.5">
           <div className="min-w-0">
             <h3 className="text-sm font-semibold">{current.label}</h3>
             <p className="text-xs text-muted-foreground">{current.hint}</p>
@@ -1010,6 +1011,7 @@ function ChatDesk({
             ) {
               return current;
             }
+            if (isPhoneWidth()) return "";
             const first = page.items[0];
             return first ? `${first.sessionType}:${first.talkerId}` : "";
           });
@@ -1074,6 +1076,7 @@ function ChatDesk({
       );
       setSelectedId((currentId) => {
         if (currentId !== key) return currentId;
+        if (isPhoneWidth()) return "";
         const fallback = next[0];
         return fallback ? `${fallback.sessionType}:${fallback.talkerId}` : "";
       });
@@ -1132,8 +1135,13 @@ function ChatDesk({
   };
 
   return (
-    <div className="flex h-full min-h-0">
-      <div className="flex w-[320px] shrink-0 flex-col border-r border-border/60">
+    <div className={cn("m-chat flex h-full min-h-0", selected && "m-chat-open")}>
+      {selected && isPhoneWidth() && (
+        <button type="button" data-mobile-back className="m-chat-back" onClick={() => setSelectedId("")}>
+          ‹ 返回会话列表
+        </button>
+      )}
+      <div className="m-chat-list flex w-[320px] shrink-0 flex-col border-r border-border/60">
         <div className="flex gap-1 overflow-x-auto px-3 py-3">
           {FILTERS.map((item) => (
             <button
@@ -1181,7 +1189,7 @@ function ChatDesk({
                 onClick={() => setSelectedId(key)}
                 onContextMenu={(event) => {
                   event.preventDefault();
-                  setSelectedId(key);
+                  if (!isPhoneWidth()) setSelectedId(key);
                   setMenu({
                     x: event.clientX,
                     y: event.clientY,

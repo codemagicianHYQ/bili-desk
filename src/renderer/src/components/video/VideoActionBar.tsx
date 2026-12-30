@@ -1,3 +1,4 @@
+import { IS_MOBILE, mobile } from "@/lib/platform";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { formatDisplayedError } from "@/lib/ipc-error";
 import type { PointerEvent as ReactPointerEvent } from "react";
@@ -491,7 +492,8 @@ export function VideoActionBar({ video, className }: VideoActionBarProps) {
     setError("");
     const url = `https://www.bilibili.com/video/${video.bvid}`;
     try {
-      await navigator.clipboard.writeText(url);
+      if (IS_MOBILE) await mobile().share({ text: `${video.title} ${url}` });
+      else await navigator.clipboard.writeText(url);
       try {
         const counted = await window.biliDesk.bili.shareVideo(
           video.aid,
@@ -501,7 +503,7 @@ export function VideoActionBar({ video, className }: VideoActionBarProps) {
       } catch {
         // 复制链接已成功，分享计数失败不影响
       }
-      showHint("已复制分享链接");
+      if (!IS_MOBILE) showHint("已复制分享链接");
     } catch (err) {
       setError(formatActionError(err));
     } finally {

@@ -1,3 +1,4 @@
+import { IS_MOBILE } from "@/lib/platform";
 import type Artplayer from "artplayer";
 import type { ComponentOption } from "artplayer/types/component";
 import type { VideoSubtitleTrack } from "@shared/types";
@@ -13,7 +14,7 @@ import {
 
 const SUBTITLE_STYLE = {
   color: "#fff",
-  fontSize: "20px",
+  fontSize: IS_MOBILE ? "15px" : "20px",
   textShadow: "0 1px 2px rgba(0,0,0,.85)",
 } as const;
 
@@ -108,7 +109,9 @@ export function createSubtitleControl(
     },
   ];
 
-  const buttonLabel = shown
+  const buttonLabel = IS_MOBILE
+    ? "CC"
+    : shown
     ? preferred?.lanDoc || preferred?.lan || "字幕"
     : "关";
 
@@ -122,6 +125,12 @@ export function createSubtitleControl(
       element.classList.add("bili-subtitle-control");
     },
     onSelect(item) {
+      const label = select.call(this, item);
+      return IS_MOBILE ? "CC" : label;
+    },
+  };
+
+  function select(this: Artplayer, item: any): string {
       if (item.scope === "current" || item.scope === "all") {
         const active = preferred
           ? currentChoice(bvid, trackLanKey(preferred))
@@ -165,6 +174,5 @@ export function createSubtitleControl(
           this.subtitle.show = true;
         });
       return String(item.html);
-    },
-  };
+  }
 }

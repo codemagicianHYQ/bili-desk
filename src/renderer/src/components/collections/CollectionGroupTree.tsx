@@ -1,3 +1,5 @@
+import { IS_MOBILE } from "@/lib/platform";
+import { Pencil as RenameIcon } from "lucide-react";
 import { useState } from "react";
 import type { CollectionGroupMap, UserCollectionItem } from "@shared/types";
 import {
@@ -217,7 +219,14 @@ export function CollectionGroupTree({
                   }}
                 />
               ) : (
-                <span className="min-w-0 flex-1 truncate">{l1.name}</span>
+                <>
+              <span className="min-w-0 flex-1 truncate">{l1.name}</span>
+              {IS_MOBILE && (
+              <button type="button" aria-label="重命名" className="shrink-0 p-1.5 text-muted-foreground" onClick={(event) => { event.stopPropagation(); setRenaming(l1Key); }}>
+              <RenameIcon className="h-3.5 w-3.5" />
+              </button>
+              )}
+              </>
               )}
               <span className="text-xs font-normal text-muted-foreground">
                 {l1.count}
@@ -251,9 +260,14 @@ export function CollectionGroupTree({
                           }}
                         />
                       ) : (
-                        <span className="min-w-0 flex-1 truncate">
-                          {l2.name}
-                        </span>
+                        <>
+                      <span className="min-w-0 flex-1 truncate">{l2.name}</span>
+                      {IS_MOBILE && (
+                      <button type="button" aria-label="重命名" className="shrink-0 p-1.5 text-muted-foreground" onClick={(event) => { event.stopPropagation(); setRenaming(l2Key); }}>
+                      <RenameIcon className="h-3.5 w-3.5" />
+                      </button>
+                      )}
+                      </>
                       )}
                       <span className="text-xs text-muted-foreground">
                         {l2.count}

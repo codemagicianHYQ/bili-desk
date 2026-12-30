@@ -290,7 +290,7 @@ export function MyPage() {
   return (
     <div className="flex h-full flex-col overflow-hidden">
       <div ref={scrollRef} className="scrollbar-overlay flex-1 overflow-y-auto">
-        <div className="border-b border-border">
+        <div className="m-profile border-b border-border">
           <div className="relative h-44 overflow-hidden">
             {displayProfile.topPhoto ? (
               <>

@@ -17,6 +17,7 @@
     "vite.mobile.config.ts",
     "capacitor.config.ts",
     "src/main/**/*",
+    "src/mobile-runtime/**/*",
     "src/preload/**/*",
     "src/shared/**/*"
   ]

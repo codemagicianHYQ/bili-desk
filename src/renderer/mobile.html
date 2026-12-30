@@ -1,16 +1,18 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" class="dark bili-mobile">
   <head>
     <meta charset="UTF-8" />
-    <meta
-      name="viewport"
-      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
-    />
-    <meta name="theme-color" content="#121318" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="theme-color" content="#141216" />
     <title>BiliLoft</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #141216; }
+      #boot { height: 100%; display: flex; align-items: center; justify-content: center; color: #fb7299; font: 600 22px sans-serif; padding: 24px; text-align: center; box-sizing: border-box; }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
-    <script type="module" src="./src/mobile/main.tsx"></script>
+    <div id="root"><div id="boot">BiliLoft</div></div>
+    <script type="module" src="./src/mobile/entry.ts"></script>
   </body>
 </html>

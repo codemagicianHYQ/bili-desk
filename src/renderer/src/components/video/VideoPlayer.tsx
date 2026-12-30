@@ -1,3 +1,5 @@
+import { IS_MOBILE } from "@/lib/platform";
+import { attachMobileGestures, bindMobileDanmaku, createDanmakuControl, createPipControl } from "@/mobile/player";
 import { useEffect, useRef, useState } from "react";
 import { formatDisplayedError } from "@/lib/ipc-error";
 import Artplayer from "artplayer";
@@ -382,7 +384,8 @@ export function VideoPlayer({
       aspectRatio: true,
       fullscreen: false,
       fullscreenWeb: false,
-      pip: true,
+      pip: !IS_MOBILE,
+      gesture: !IS_MOBILE,
       mutex: true,
       hotkey: false,
       controls: [
@@ -394,7 +397,8 @@ export function VideoPlayer({
           onQualityChangeRef.current(qn);
         }),
         createPlaybackRateControl(),
-        createWebFullscreenControl(),
+        ...(IS_MOBILE ? [createDanmakuControl(cid)] : []),
+        IS_MOBILE ? createPipControl() : createWebFullscreenControl(),
         createOsFullscreenControl(),
       ],
       theme: playerThemeColor(),
@@ -410,7 +414,7 @@ export function VideoPlayer({
               name: preferredSubtitle.lanDoc || preferredSubtitle.lan || "字幕",
               style: {
                 color: "#fff",
-                fontSize: "20px",
+                fontSize: IS_MOBILE ? "15px" : "20px",
                 textShadow: "0 1px 2px rgba(0,0,0,.85)",
               },
             },
@@ -543,6 +547,7 @@ export function VideoPlayer({
             }
           },
           emitter: true,
+          ...(IS_MOBILE ? { width: 0 } : {}),
           maxLength: 100,
           theme: "dark",
           heatmap: false,
@@ -964,9 +969,11 @@ export function VideoPlayer({
       writePlaybackVolume(art.volume);
     });
     art.on("artplayerPluginDanmuku:config", (option) => {
-      writeDanmakuPref(option);
+      if (!IS_MOBILE) writeDanmakuPref(option);
     });
     const unbindResize = bindPlayerResize(art, container);
+    const unbindGestures = IS_MOBILE ? attachMobileGestures(art, container) : () => undefined;
+    const unbindMobileDanmaku = IS_MOBILE ? bindMobileDanmaku(art, cid) : () => undefined;
     art.on("bili-keyboard-seek", (seconds: unknown) => {
       const target = Number(seconds);
       if (!Number.isFinite(target)) return;
@@ -1006,6 +1013,8 @@ export function VideoPlayer({
       if (dragUp) window.removeEventListener("pointerup", dragUp);
       unbindHotkeys();
       unbindResize();
+      unbindGestures();
+      unbindMobileDanmaku();
       window.clearTimeout(stallTimer);
       window.clearTimeout(nearEndWaitTimer);
       if (seekTimer != null) window.clearTimeout(seekTimer);

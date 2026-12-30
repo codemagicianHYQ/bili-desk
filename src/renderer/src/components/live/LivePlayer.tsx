@@ -1,3 +1,5 @@
+import { IS_MOBILE } from "@/lib/platform";
+import { attachMobileGestures, createPipControl } from "@/mobile/player";
 import { useEffect, useRef } from "react";
 import Artplayer from "artplayer";
 import flvjs from "flv.js";
@@ -212,11 +214,12 @@ export function LivePlayer({
       fullscreen: false,
       fullscreenWeb: false,
       pip: false,
+      gesture: !IS_MOBILE,
       mutex: true,
       theme: playerThemeColor(),
       lang: "zh-cn",
       type: playInfo.format === "flv" ? "flv" : "m3u8",
-      controls: [createWebFullscreenControl(), createOsFullscreenControl()],
+      controls: [IS_MOBILE ? createPipControl() : createWebFullscreenControl(), createOsFullscreenControl()],
       customType: {
         flv(video, url, player) {
           bindFlv(video, url, player);
@@ -258,9 +261,11 @@ export function LivePlayer({
 
     artRef.current = art;
     const unbindResize = bindPlayerResize(art, container);
+    const unbindGestures = IS_MOBILE ? attachMobileGestures(art, container, true) : () => undefined;
 
     return () => {
       unbindResize();
+      unbindGestures();
       disposed = true;
       clearRetryTimer();
       const video = art.video as HTMLVideoElement | undefined;

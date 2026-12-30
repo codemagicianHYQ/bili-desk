@@ -1,3 +1,4 @@
+import { MobilePaneToggle } from "@/mobile/MobilePaneToggle";
 import {
   useCallback,
   useEffect,
@@ -1497,8 +1498,9 @@ export function FavoritesPage() {
       (folderLoading && resources.length === 0);
 
   return (
-    <div className="flex h-full">
-      <div className="flex w-60 shrink-0 flex-col border-r border-border">
+    <div className="m-stack m-split flex h-full">
+      <MobilePaneToggle label="收藏夹目录" />
+      <div className="m-pane flex w-60 shrink-0 flex-col border-r border-border">
         <div className="space-y-3 border-b border-border p-3">
           <p className="text-sm font-medium">收藏夹</p>
           <CreateFavFolderControl

@@ -1,3 +1,4 @@
+import { MobilePaneToggle } from "@/mobile/MobilePaneToggle";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { formatDisplayedError } from "@/lib/ipc-error";
 import {
@@ -816,8 +817,9 @@ export function FollowingPage() {
     !isLocalMode && needsFullTag && (hasMore || loadingMore);
 
   return (
-    <div className="flex h-full">
-      <div className="flex w-60 shrink-0 flex-col border-r border-border">
+    <div className="m-stack m-split flex h-full">
+      <MobilePaneToggle label="分组" />
+      <div className="m-pane flex w-60 shrink-0 flex-col border-r border-border">
         <div className="space-y-3 border-b border-border p-3">
           <p className="text-sm font-medium">关注</p>
           <CreateFollowTagControl
@@ -981,7 +983,7 @@ export function FollowingPage() {
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2 text-xs text-muted-foreground">
           <FollowingSearch
-            className="w-full max-w-sm flex-1"
+            className="m-grow-full w-full max-w-sm flex-1"
             followings={allFollowings}
             assignments={assignments}
             biliTagByMid={biliTagByMid}

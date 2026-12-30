@@ -1,3 +1,4 @@
+import { IS_MOBILE, isPhoneWidth } from "@/lib/platform";
 import { create } from "zustand";
 import type { Theme, UserInfo } from "@shared/types";
 
@@ -35,7 +36,7 @@ export const THEME_PRESETS: Array<{
   {
     id: "glass",
     label: "液态玻璃",
-    description: "Win11 磨砂透壁纸",
+    description: IS_MOBILE ? "通透磨砂质感" : "Win11 磨砂透壁纸",
     swatches: ["#c5dbff", "#7eb6ff", "#161822"],
   },
   {
@@ -95,7 +96,7 @@ function readHomeGridColumns(): HomeGridColumns {
   if (raw === "2" || raw === "3" || raw === "4" || raw === "5") {
     return Number(raw) as HomeGridColumns;
   }
-  return 3;
+  return isPhoneWidth() ? 2 : 3;
 }
 
 function readFavGridColumns(): FavGridColumns {
@@ -103,7 +104,7 @@ function readFavGridColumns(): FavGridColumns {
   if (raw === "1" || raw === "2" || raw === "3" || raw === "4") {
     return Number(raw) as FavGridColumns;
   }
-  return 2;
+  return isPhoneWidth() ? 1 : 2;
 }
 
 function readThemePreset(): ThemePreset {

@@ -1,3 +1,4 @@
+import { IS_MOBILE } from "@/lib/platform";
 import type Artplayer from "artplayer";
 import type { ComponentOption } from "artplayer/types/component";
 
@@ -117,7 +118,8 @@ class FillController {
     this.onDblClick = () => {
       void this.apply(this.mode === "os" ? "none" : "os");
     };
-    this.art.on("dblclick", this.onDblClick);
+    // 触屏双击交给 Artplayer 切换播放/暂停
+    if (!IS_MOBILE) this.art.on("dblclick", this.onDblClick);
 
     this.onWebFullscreen = (value: boolean) => {
       if (this.art.fullscreenWeb) this.art.fullscreenWeb = false;
@@ -142,7 +144,8 @@ class FillController {
       // 官网：屏幕全屏 Esc → 网页全屏；再 Esc 才退出
       void this.apply(this.mode === "os" ? "web" : "none");
     };
-    document.addEventListener("keydown", this.onKeyDown);
+    // 安卓返回键由 mobile/shell 统一处理
+    if (!IS_MOBILE) document.addEventListener("keydown", this.onKeyDown);
 
     // 视频页和直播页可能同时保活，各有一个控制器。广播「进入全屏」不能让后台那个也切成全屏，
     // 只认自己 apply 出来的状态；只处理别处触发的退出。

@@ -1,3 +1,4 @@
+import { isPhoneWidth } from "@/lib/platform";
 import { useEffect, useRef, useState } from "react";
 import { Check, LayoutGrid } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -30,7 +31,9 @@ export function HomeGridLayoutPicker({
   const setFavColumns = useAppStore((state) => state.setFavGridColumns);
   const isFav = target === "favorites";
   const homeGridColumns: number = isFav ? favColumns : homeColumns;
-  const options: number[] = isFav ? FAV_OPTIONS : HOME_OPTIONS;
+  const options: number[] = isPhoneWidth()
+    ? isFav ? [1, 2] : [2, 3]
+    : isFav ? FAV_OPTIONS : HOME_OPTIONS;
   const setHomeGridColumns = (value: number) => {
     if (isFav) setFavColumns(value as FavGridColumns);
     else setHomeColumns(value as HomeGridColumns);

@@ -1,3 +1,5 @@
+import { MobilePaneToggle } from "@/mobile/MobilePaneToggle";
+import { isPhoneWidth } from "@/lib/platform";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
   CollectionGroupMap,
@@ -709,11 +711,13 @@ export function MyCollectionsPanel({
   return (
     <div
       className={cn(
-        "grid min-h-0 gap-4 lg:grid-cols-[220px_300px_minmax(0,1fr)]",
+        "m-stack m-split m-coll grid min-h-0 gap-4 lg:grid-cols-[220px_300px_minmax(0,1fr)]",
+        selected && "m-coll-open",
         layout === "page" ? "h-full" : "h-[calc(100vh-13rem)] min-h-[520px]",
       )}
     >
-      <aside className="bili-glass flex h-full min-h-0 flex-col overflow-hidden rounded-2xl border border-border/70 bg-card/25">
+      <MobilePaneToggle label="合集分组" />
+      <aside className="m-pane bili-glass flex h-full min-h-0 flex-col overflow-hidden rounded-2xl border border-border/70 bg-card/25">
         {isSelf && (
           <div className="border-b border-border/60 p-3">
             <SlidingTrack
@@ -862,7 +866,7 @@ export function MyCollectionsPanel({
         </div>
       </aside>
 
-      <div className="bili-glass flex h-full min-h-0 flex-col overflow-hidden rounded-2xl border border-border/70 bg-card/25">
+      <div className="m-coll-list bili-glass flex h-full min-h-0 flex-col overflow-hidden rounded-2xl border border-border/70 bg-card/25">
         <div className="shrink-0 space-y-2 border-b border-border/60 px-3 py-2.5">
           <div className="flex items-center justify-between gap-2">
             <p className="min-w-0 truncate text-sm font-medium">{listTitle}</p>
@@ -1074,7 +1078,10 @@ export function MyCollectionsPanel({
         </div>
       </div>
 
-      <div className="bili-glass flex h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl border border-border/70 bg-card/20">
+      <div className="m-coll-detail bili-glass flex h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl border border-border/70 bg-card/20">
+        {selected && isPhoneWidth() && (
+          <button type="button" data-mobile-back className="m-chat-back" onClick={clearDetail}>‹ 返回合集列表</button>
+        )}
         {!selected ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-2 px-6 text-center text-sm text-muted-foreground">
             <Layers className="h-8 w-8 opacity-40" />
@@ -1090,7 +1097,7 @@ export function MyCollectionsPanel({
                   className="absolute inset-0 h-full w-full scale-110 object-cover opacity-25 blur-2xl"
                 />
               ) : null}
-              <div className="relative flex flex-wrap items-start gap-4 px-4 py-4">
+              <div className="m-coll-head relative flex flex-wrap items-start gap-4 px-4 py-4">
                 {selected.cover ? (
                   <BiliImage
                     src={selected.cover}
@@ -1122,7 +1129,7 @@ export function MyCollectionsPanel({
                           : ""}
                       </p>
                     </div>
-                    <div className="flex shrink-0 flex-wrap items-center gap-2">
+                    <div className="m-shrink flex shrink-0 flex-wrap items-center gap-2">
                       {canSubscribeSelected && (
                         <Button
                           size="sm"

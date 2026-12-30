@@ -144,7 +144,7 @@ export function PublicNotes({
           {list.total || list.items.length}
         </span>
       </p>
-      <div className="grid gap-2 md:grid-cols-2">
+      <div className="m-stack grid gap-2 md:grid-cols-2">
         {list.items.map((n) => (
           <button
             key={n.id}

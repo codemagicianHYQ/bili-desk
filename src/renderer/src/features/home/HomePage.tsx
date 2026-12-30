@@ -504,6 +504,11 @@ export function HomePage() {
     setShowBackToTop(false);
   }, []);
 
+  useEffect(() => {
+    window.addEventListener("bilimobile:clear-search", clearSearch);
+    return () => window.removeEventListener("bilimobile:clear-search", clearSearch);
+  }, [clearSearch]);
+
   const pickSuggest = useCallback(
     (value: string) => {
       runSearch(value, order);

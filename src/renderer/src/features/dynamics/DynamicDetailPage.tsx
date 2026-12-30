@@ -144,7 +144,7 @@ export function DynamicDetailPage() {
             动态不存在
           </p>
         ) : (
-          <div className="mx-auto flex max-w-3xl gap-6 px-6 py-6">
+          <div className="m-detail mx-auto flex max-w-3xl gap-6 px-6 py-6">
             <div className="min-w-0 flex-1 space-y-5">
               {item.title && (
                 <h1 className="text-2xl font-semibold leading-snug">
@@ -278,9 +278,9 @@ export function DynamicDetailPage() {
               </div>
             </div>
 
-            <aside className="sticky top-4 hidden h-fit w-14 shrink-0 flex-col items-center gap-4 self-start rounded-full border border-border/70 bg-card/90 px-2 py-4 shadow-sm lg:flex">
+            <aside className="m-actionbar sticky top-4 hidden h-fit w-14 shrink-0 flex-col items-center gap-4 self-start rounded-full border border-border/70 bg-card/90 px-2 py-4 shadow-sm lg:flex">
               {tip && (
-                <span className="absolute -left-24 top-2 rounded-full bg-black/80 px-2 py-1 text-[11px] text-white">
+                <span className="m-actionbar-tip absolute -left-24 top-2 rounded-full bg-black/80 px-2 py-1 text-[11px] text-white">
                   {tip}
                 </span>
               )}

@@ -30,7 +30,7 @@ export function CollectionsPage() {
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden">
-      <div className="shrink-0 border-b border-border/60 px-5 py-4">
+      <div className="m-hide shrink-0 border-b border-border/60 px-5 py-4">
         <div className="flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
             <Layers className="h-5 w-5" />
@@ -43,7 +43,7 @@ export function CollectionsPage() {
           </div>
         </div>
       </div>
-      <div className="min-h-0 flex-1 overflow-hidden p-4 lg:p-5">
+      <div className="m-tight min-h-0 flex-1 overflow-hidden p-4 lg:p-5">
         <MyCollectionsPanel mid={mid} layout="page" />
       </div>
     </div>

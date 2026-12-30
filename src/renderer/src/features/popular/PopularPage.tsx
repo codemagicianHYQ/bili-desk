@@ -1,3 +1,4 @@
+import { isPhoneWidth } from "@/lib/platform";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { formatDisplayedError } from "@/lib/ipc-error";
 import { Link } from "react-router-dom";
@@ -174,7 +175,7 @@ export function PopularPage() {
   const [followOnly, setFollowOnly] = useState(false);
   const [followLoading, setFollowLoading] = useState(false);
   const [filtersCollapsed, setFiltersCollapsed] = useState(
-    () => localStorage.getItem(FILTERS_COLLAPSED_KEY) === "1",
+    () => (localStorage.getItem(FILTERS_COLLAPSED_KEY) ?? (isPhoneWidth() ? "1" : "0")) === "1",
   );
   const toggleFiltersCollapsed = useCallback(() => {
     setFiltersCollapsed((prev) => {

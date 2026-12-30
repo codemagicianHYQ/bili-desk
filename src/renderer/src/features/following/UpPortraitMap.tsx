@@ -1,3 +1,4 @@
+import { IS_MOBILE } from "@/lib/platform";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import type {
@@ -666,8 +667,25 @@ export function UpPortraitMap({
         y: point.y - (point.py - point.height / 2) / next,
       };
     };
+    const touches = new Map<number, { x: number; y: number }>();
+    let pinch = 0;
+    let travel = 0;
+    const pinchInfo = () => {
+      const [a, b] = Array.from(touches.values());
+      return { d: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    };
     const onDown = (event: PointerEvent) => {
       if (overPanel(event.clientX, event.clientY)) return;
+      if (event.pointerType === "touch") {
+        travel = 0;
+        touches.set(event.pointerId, { x: event.clientX, y: event.clientY });
+        if (touches.size >= 2) {
+          pinch = pinchInfo().d;
+          dragRef.current = null;
+          canvas.setPointerCapture(event.pointerId);
+          return;
+        }
+      }
       const hit = pick(event.clientX, event.clientY);
       if (hit?.kind === "domain") {
         dragRef.current = {
@@ -694,6 +712,21 @@ export function UpPortraitMap({
       canvas.setPointerCapture(event.pointerId);
     };
     const onMove = (event: PointerEvent) => {
+      if (touches.has(event.pointerId)) {
+        touches.set(event.pointerId, { x: event.clientX, y: event.clientY });
+        if (touches.size >= 2 && pinch > 0) {
+          const info = pinchInfo();
+          const point = worldOf(info.x, info.y);
+          const next = clamp((viewRef.current.scale * info.d) / pinch, 0.28, 5);
+          pinch = info.d;
+          viewRef.current = {
+            scale: next,
+            x: point.x - (point.px - point.width / 2) / next,
+            y: point.y - (point.py - point.height / 2) / next,
+          };
+          return;
+        }
+      }
       if (!dragRef.current && overPanel(event.clientX, event.clientY)) {
         if (hoverRef.current) {
           hoverRef.current = null;
@@ -714,7 +747,8 @@ export function UpPortraitMap({
       }
       const dx = event.clientX - drag.x;
       const dy = event.clientY - drag.y;
-      if (Math.hypot(dx, dy) > 3) drag.moved = true;
+      travel += Math.hypot(dx, dy);
+      if (event.pointerType === "touch" ? travel > 10 : Math.hypot(dx, dy) > 3) drag.moved = true;
       drag.x = event.clientX;
       drag.y = event.clientY;
       if (drag.kind === "pan") {
@@ -732,6 +766,8 @@ export function UpPortraitMap({
       alphaRef.current = Math.max(alphaRef.current, 0.28);
     };
     const onUp = (event: PointerEvent) => {
+      touches.delete(event.pointerId);
+      if (touches.size < 2) pinch = 0;
       const drag = dragRef.current;
       dragRef.current = null;
       if (overPanel(event.clientX, event.clientY)) return;
@@ -771,6 +807,15 @@ export function UpPortraitMap({
     canvas.addEventListener("pointerdown", onDown);
     canvas.addEventListener("pointermove", onMove);
     canvas.addEventListener("pointerup", onUp);
+    const onCancel = (event: PointerEvent) => {
+      touches.delete(event.pointerId);
+      pinch = 0;
+      dragRef.current = null;
+    };
+    if (IS_MOBILE) {
+      canvas.style.touchAction = "none";
+      canvas.addEventListener("pointercancel", onCancel);
+    }
     canvas.style.cursor = "grab";
     const observer = new ResizeObserver(() => undefined);
     observer.observe(wrap);
@@ -781,6 +826,7 @@ export function UpPortraitMap({
       canvas.removeEventListener("pointerdown", onDown);
       canvas.removeEventListener("pointermove", onMove);
       canvas.removeEventListener("pointerup", onUp);
+      canvas.removeEventListener("pointercancel", onCancel);
       observer.disconnect();
     };
   }, []);
@@ -867,7 +913,9 @@ export function UpPortraitMap({
           </div>
           <p className="mt-1 leading-relaxed text-slate-400">
             {readyGraph
-              ? `${readyGraph.upCount} 位 UP · 拖拽圆点可以挪开，空白处拖动画布，滚轮缩放。缩小只看大方向，放大后展开细分和具体 UP。`
+              ? IS_MOBILE
+                ? `${readyGraph.upCount} 位 UP · 双指缩放，拖动画布，点圆点查看`
+                : `${readyGraph.upCount} 位 UP · 拖拽圆点可以挪开，空白处拖动画布，滚轮缩放。缩小只看大方向，放大后展开细分和具体 UP。`
               : "还没有画像。生成时会读取关注列表，并用投稿标题、签名和本地分组贴标签。"}
           </p>
           {(rebuilding || progress?.running) && (
@@ -888,7 +936,7 @@ export function UpPortraitMap({
             </div>
           )}
           {readyGraph && (
-            <div className="mt-2 flex flex-wrap gap-x-2 gap-y-1">
+            <div className="m-chips mt-2 flex flex-wrap gap-x-2 gap-y-1">
               {ranked.map((domain) => (
                 <button
                   key={domain.id}
@@ -924,10 +972,13 @@ export function UpPortraitMap({
       {selectedDomain && (
         <div
           ref={panelRef}
-          className="absolute bottom-3 right-3 top-16 z-20 flex w-60 flex-col rounded-xl border border-white/10 bg-black/55 text-slate-100 backdrop-blur-sm"
+          className="m-map-panel absolute bottom-3 right-3 top-16 z-20 flex w-60 flex-col rounded-xl border border-white/10 bg-black/55 text-slate-100 backdrop-blur-sm"
           onPointerDown={(event) => event.stopPropagation()}
         >
-          <div className="border-b border-white/10 px-3 py-2">
+          <div className="relative border-b border-white/10 px-3 py-2">
+            {IS_MOBILE && (
+              <button type="button" data-mobile-back aria-label="关闭" className="absolute right-1 top-1 px-3 py-1 text-lg leading-none" onClick={() => { setSelectedId(null); setSelectedMid(null); }}>×</button>
+            )}
             <p className="text-sm font-medium">
               {selectedDomain.level === 2
                 ? `${graph?.domains.find((item) => item.id === selectedDomain.parentId)?.name ?? ""} / ${selectedDomain.name}`

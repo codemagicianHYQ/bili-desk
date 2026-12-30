@@ -1,3 +1,4 @@
+import { isPhoneWidth } from "@/lib/platform";
 import type { DanmakuCloudConfig } from "@shared/types";
 
 const STORAGE_KEY = "bilidesk:danmaku-pref";
@@ -19,8 +20,8 @@ export const DEFAULT_DANMAKU_PREF: DanmakuPref = {
   visible: true,
   opacity: 1,
   speed: 5,
-  fontSize: 22,
-  margin: [10, "25%"],
+  fontSize: isPhoneWidth() ? 15 : 22,
+  margin: isPhoneWidth() ? [10, "50%"] : [10, "25%"],
   antiOverlap: true,
   synchronousPlayback: true,
   modes: [0, 1, 2],

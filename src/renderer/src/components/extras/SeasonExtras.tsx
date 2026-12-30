@@ -1,3 +1,4 @@
+import { isPhoneWidth } from "@/lib/platform";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Clapperboard, Info, Sparkles } from "lucide-react";
@@ -42,9 +43,9 @@ export function SeasonSeries({ current, series }: { current: number; series: Sea
   const [all, setAll] = useState(false);
   if (series.length < 2) return null;
   const limit = 8;
-  const shown = all ? series : series.filter((s, i) => i < limit || s.seasonId === current);
+  const shown = all || isPhoneWidth() ? series : series.filter((s, i) => i < limit || s.seasonId === current);
   return (
-    <nav aria-label="同系列" className="flex flex-wrap gap-2">
+    <nav aria-label="同系列" className="m-chips flex flex-wrap gap-2" ref={isPhoneWidth() ? (el) => { const a = el?.querySelector<HTMLElement>("[aria-current]"); if (el && a && !el.dataset.scrolled) { el.dataset.scrolled = "1"; el.scrollLeft = a.offsetLeft - el.offsetLeft - 12; } } : undefined}>
       {shown.map((s) => (
         <Link
           key={s.seasonId}
@@ -56,7 +57,7 @@ export function SeasonSeries({ current, series }: { current: number; series: Sea
           {s.title}
         </Link>
       ))}
-      {series.length > limit && (
+      {series.length > limit && !isPhoneWidth() && (
         <button type="button" onClick={() => setAll(!all)} className="px-2 text-xs text-muted-foreground hover:text-primary">
           {all ? "收起" : `全部 ${series.length} 部`}
         </button>

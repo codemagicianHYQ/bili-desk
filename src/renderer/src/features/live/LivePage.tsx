@@ -213,9 +213,9 @@ export function LivePage({ roomId, active = true }: LivePageProps) {
   const realRoomId = room.roomId || roomId;
 
   return (
-    <div className="flex h-full min-h-0 flex-col lg:flex-row">
-      <div className="flex min-w-0 flex-1 flex-col">
-        <div className="relative min-h-0 flex-1 bg-black">
+    <div className="m-live flex h-full min-h-0 flex-col lg:flex-row">
+      <div className="m-live-main flex min-w-0 flex-1 flex-col">
+        <div className="m-live-stage relative min-h-0 flex-1 bg-black">
           {playInfo && active ? (
             <LivePlayer
               key={`${roomId}-${playInfo.quality}-${playInfo.url}`}
@@ -274,7 +274,7 @@ export function LivePage({ roomId, active = true }: LivePageProps) {
           <p className="px-4 pt-2 text-sm text-red-400">{playError}</p>
         )}
 
-        <div className="shrink-0 space-y-2.5 border-t border-border px-4 py-3">
+        <div className="m-live-info shrink-0 space-y-2.5 border-t border-border px-4 py-3">
           <div className="flex flex-wrap items-center gap-2">
             <span
               className={

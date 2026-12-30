@@ -1,3 +1,4 @@
+import { IS_MOBILE } from "@/lib/platform";
 import {
   useCallback,
   useEffect,
@@ -170,6 +171,15 @@ export function UserHoverCard({
   useEffect(() => () => clearTimers(), [clearTimers]);
 
   useEffect(() => {
+    if (!IS_MOBILE || !open) return;
+    const close = (e: Event) => {
+      if (!panelRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [open]);
+
+  useEffect(() => {
     if (!open) return;
     updatePos();
     const onScroll = () => updatePos();
@@ -220,10 +230,14 @@ export function UserHoverCard({
       <span
         ref={triggerRef}
         className={cn("inline-flex", className)}
-        onMouseEnter={scheduleOpen}
-        onMouseLeave={scheduleClose}
-        onFocus={scheduleOpen}
-        onBlur={scheduleClose}
+        {...(IS_MOBILE
+          ? {
+              onContextMenu: (e: React.MouseEvent) => {
+                e.preventDefault();
+                openCard();
+              },
+            }
+          : { onMouseEnter: scheduleOpen, onMouseLeave: scheduleClose, onFocus: scheduleOpen, onBlur: scheduleClose })}
       >
         {children}
       </span>
@@ -249,7 +263,7 @@ export function UserHoverCard({
               clearTimers();
               setOpen(true);
             }}
-            onMouseLeave={scheduleClose}
+            onMouseLeave={IS_MOBILE ? undefined : scheduleClose}
           >
             <div className="relative h-[72px] bg-gradient-to-br from-slate-700 to-slate-900">
               {profile?.topPhoto ? (

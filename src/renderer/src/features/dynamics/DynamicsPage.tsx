@@ -1,3 +1,4 @@
+import { isPhoneWidth } from "@/lib/platform";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { formatDisplayedError } from "@/lib/ipc-error";
 import { Link, useLocation } from "react-router-dom";
@@ -39,7 +40,7 @@ const MAX_DYNAMIC_ITEMS = 300;
 const DYNAMICS_COLUMNS_KEY = "bilidesk-dynamics-columns";
 
 function readDynamicsColumns(): 1 | 2 {
-  return localStorage.getItem(DYNAMICS_COLUMNS_KEY) === "2" ? 2 : 1;
+  return !isPhoneWidth() && localStorage.getItem(DYNAMICS_COLUMNS_KEY) === "2" ? 2 : 1;
 }
 
 const TABS: Array<{ id: UiTab; label: string }> = [
@@ -444,8 +445,8 @@ export function DynamicsPage() {
 
   return (
     <div className="flex h-full flex-col overflow-hidden">
-      <div className="flex shrink-0 items-center gap-2 border-b border-border px-6 py-3">
-        <SlidingTrack activeId={tab} className="flex items-center gap-2">
+      <div className="m-dyn-head flex shrink-0 items-center gap-2 border-b border-border px-6 py-3">
+        <SlidingTrack activeId={tab} className="m-chips flex items-center gap-2">
           {TABS.map((option) => (
             <button
               key={option.id}
@@ -477,7 +478,7 @@ export function DynamicsPage() {
               {updateCount} 条新动态
             </button>
           )}
-          {tab !== "live" && (
+          {tab !== "live" && !isPhoneWidth() && (
             <div
               className="flex items-center rounded-full border border-border p-0.5"
               role="group"

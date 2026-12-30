@@ -1,3 +1,5 @@
+import { IS_MOBILE } from "@/lib/platform";
+import { MobileLightbox } from "@/mobile/MobileLightbox";
 import { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { BiliImage } from "@/components/ui/bili-image";
@@ -75,6 +77,10 @@ export function ImageLightbox({
     setCurrent(next);
     onIndexChange?.(next);
   };
+
+  if (IS_MOBILE) {
+    return <MobileLightbox src={src} index={current} total={images.length} onClose={onClose} onStep={go} />;
+  }
 
   return (
     <OverlayPortal>
